@@ -8,7 +8,7 @@ const HTTP_PORT = 8080;
 
 const express = require('express');
 const path = require('path');
-const { isClientRoute } = require('./spaHistoryFallback.cjs');
+const { isClientRoute, redirectToHashRoute } = require('./spaHistoryFallback.cjs');
 
 const build_path = path.resolve(__dirname, 'build');
 const index_path = path.join(build_path, 'index.html');
@@ -20,8 +20,7 @@ express().use(express.static(build_path, {
     }
 })).get('*', (req, res, next) => {
     if (!isClientRoute(req.path) || !req.accepts('html')) return next();
-    res.set('cache-control', 'no-store');
-    res.sendFile(index_path);
+    redirectToHashRoute(req, res);
 }).all('*', (_req, res) => {
     // TODO: better 404 page
     res.status(404).send('<h1>404! Page not found</h1>');

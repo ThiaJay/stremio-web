@@ -53,7 +53,7 @@ root.render(
         <PlatformProvider>
             <CoreProvider appInfo={appInfo}>
                 <FileDropProvider>
-                    <HashRouter>
+                    <HashRouter useTransitions={false}>
                         <>
                             <WebUpdateScreen />
                             <App />
