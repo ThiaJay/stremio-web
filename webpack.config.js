@@ -11,7 +11,8 @@ const WorkboxPlugin = require('workbox-webpack-plugin');
 const CopyWebpackPlugin = require('copy-webpack-plugin');
 const TerserPlugin = require('terser-webpack-plugin');
 const packageJson = require('./package.json');
-const { setupDevMiddlewares } = require('./spaHistoryFallback.cjs');
+const { historyApiFallback } = require('./spaHistoryFallback.cjs');
+const { setupDevMiddlewares } = require('./devDirectRoutes.cjs');
 
 const COMMIT_HASH = execSync('git rev-parse HEAD').toString().trim();
 
@@ -196,6 +197,8 @@ module.exports = (env, argv) => ({
         server: 'https',
         liveReload: false,
         // Support app deep links without rewriting unknown endpoints or missing assets.
+        historyApiFallback,
+        // Longer routes cannot load relative assets, so redirect them before the fallback.
         setupMiddlewares: setupDevMiddlewares
     },
     optimization: {

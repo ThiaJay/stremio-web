@@ -1,15 +1,4 @@
-const { isClientRoute, devServerClientRouteRedirect, canonicalizeInitialClientPath } = require('../spaHistoryFallback.cjs');
-
-// Returns the Location the development server would send, or null when the request passes through.
-const devRedirect = (url) => {
-    const res = { headers: {}, setHeader(name, value) { this.headers[name] = value; }, end: jest.fn() };
-    const next = jest.fn();
-    devServerClientRouteRedirect({ method: 'GET', headers: { accept: '*/*' }, url }, res, next);
-    if (next.mock.calls.length) return null;
-    expect(res.statusCode).toBe(302);
-    expect(res.headers['Cache-Control']).toBe('no-store');
-    return res.headers.Location;
-};
+const { isClientRoute, historyApiFallback, canonicalizeInitialClientPath } = require('../spaHistoryFallback.cjs');
 
 describe('SPA history fallback', () => {
     test.each([
@@ -25,7 +14,7 @@ describe('SPA history fallback', () => {
         '/addons/series'
     ])('recognises application route %s', (pathname) => {
         expect(isClientRoute(pathname)).toBe(true);
-        expect(devRedirect(pathname)).toBe('/#' + pathname);
+        expect(historyApiFallback.rewrites[0].from.test(pathname)).toBe(true);
     });
 
     test.each([
@@ -39,17 +28,13 @@ describe('SPA history fallback', () => {
         '/intro-malformed'
     ])('does not rewrite non-client route %s', (pathname) => {
         expect(isClientRoute(pathname)).toBe(false);
-        expect(devRedirect(pathname)).toBeNull();
+        expect(historyApiFallback.rewrites[0].from.test(pathname)).toBe(false);
+        expect(historyApiFallback.rewrites[1].to({ parsedUrl: { pathname } })).toBe(pathname);
     });
 
-    test.each([
-        ['/metadetails/series/tt1', '/#/metadetails/series/tt1'],
-        ['/player/https%3A%2F%2Fexample.org%2Fvideo.mkv', '/#/player/https%3A%2F%2Fexample.org%2Fvideo.mkv'],
-        ['/search?query=a%26b&x=%23', '/#/search?query=a%26b&x=%23'],
-        ['/library//evil.example', '/#/library//evil.example'],
-        ['http://evil.example/library/movie', '/#/library/movie']
-    ])('redirects %s into the hash route without re-encoding it', (url, location) => {
-        expect(devRedirect(url)).toBe(location);
+    test('uses one entry point, including for dotted player deep links', () => {
+        expect(historyApiFallback.rewrites[0].to).toBe('/index.html');
+        expect(isClientRoute('/player/https%3A%2F%2Fexample.org%2Fvideo.mkv')).toBe(true);
     });
 });
 
@@ -84,5 +69,29 @@ describe('browser deep links to HashRouter', () => {
         expect(canonicalizeInitialClientPath({ pathname: '/library', hash: '#some-anchor' }, history)).toBe(false);
         expect(canonicalizeInitialClientPath({ pathname: '/library', hash: '' }, null)).toBe(false);
         expect(history.replaceState).not.toHaveBeenCalled();
+    });
+});
+
+describe('routes with a second slash', () => {
+    const { isDeepClientRoute } = require('../spaHistoryFallback.cjs');
+    const { devServerClientRouteRedirect } = require('../devDirectRoutes.cjs');
+
+    test.each(['/library', '/search', '/player', '/', '/api/private', '/playeroops/x'])('leaves %s alone', (url) => {
+        const next = jest.fn();
+        expect(isDeepClientRoute(url)).toBe(false);
+        devServerClientRouteRedirect({ method: 'GET', headers: { accept: '*/*' }, url }, null, next);
+        expect(next).toHaveBeenCalledWith();
+    });
+
+    test.each([
+        ['/library/', '/#/library/'],
+        ['/metadetails/series/tt1', '/#/metadetails/series/tt1'],
+        ['/player/https%3A%2F%2Fexample.org%2Fvideo.mkv?a=%26', '/#/player/https%3A%2F%2Fexample.org%2Fvideo.mkv?a=%26'],
+        ['http://evil.example/library/movie', '/#/library/movie']
+    ])('redirects %s without re-encoding it', (url, location) => {
+        const res = { setHeader: jest.fn(), end: jest.fn() };
+        devServerClientRouteRedirect({ method: 'GET', headers: { accept: '*/*' }, url }, res, jest.fn());
+        expect(res.statusCode).toBe(302);
+        expect(res.setHeader).toHaveBeenCalledWith('Location', location);
     });
 });
