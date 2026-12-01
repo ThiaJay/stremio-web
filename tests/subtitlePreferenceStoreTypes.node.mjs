@@ -26,6 +26,17 @@ test('store declaration exposes only the closed local-choice API', async () => {
   assert.doesNotMatch(declaration, /account|migration|deviceId|packageName/i);
 });
 
+test('player gate declaration exposes the exact payload-free local notification event', async () => {
+  const declaration = await readFile(new URL("../src/routes/Player/intelligentSubtitles/preference-player-gate.d.mts", import.meta.url), 'utf8');
+  assert.match(declaration, /PLAYER_PREFERENCE_EVENT: 'stremio-enhanced:subtitle-preference-stored-v1'/);
+  assert.doesNotMatch(declaration, /CustomEvent|detail\s*:/);
+
+  const fixture = await readFile(new URL("./subtitle-provenance-types/preference-player-gate.type-test.mts", import.meta.url), 'utf8');
+  assert.equal((fixture.match(/@ts-expect-error/g) || []).length, 2);
+  assert.match(fixture, /account-hydration event/);
+  assert.match(fixture, /closed player-gate request/);
+});
+
 test('compiler fixture retains all four negative caller cases', async () => {
   const fixture = await readFile(new URL("./subtitle-provenance-types/preference-store.type-test.mts", import.meta.url), 'utf8');
   assert.equal((fixture.match(/@ts-expect-error/g) || []).length, 4);
