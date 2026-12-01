@@ -9,6 +9,7 @@ export type PlayerSubtitleAutomationGate = Readonly<{
 }>;
 
 export const PLAYER_STORAGE_KEYS: readonly string[];
+export const PLAYER_PREFERENCE_EVENT: 'stremio-enhanced:subtitle-preference-stored-v1';
 
 export function readPlayerSubtitleAutomation(input?: {
     storage?: InstallationLocalStorage | null;
