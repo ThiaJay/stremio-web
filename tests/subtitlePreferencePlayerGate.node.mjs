@@ -340,6 +340,30 @@ test('hostile top-level player requests fail closed without getter execution', (
     assert.equal(readPlayerSubtitleAutomation(symbol).subtitle, false);
 });
 
+test('storage method accessors fail closed instead of escaping the player gate', () => {
+    const denied = {
+        subtitle: false,
+        audio: false,
+        reason: 'installation_preference_unverified',
+        provenance: null,
+    };
+    for (const method of ['getItem', 'setItem', 'removeItem']) {
+        const storage = new MemoryStorage();
+        let executions = 0;
+        Object.defineProperty(storage, method, {
+            configurable: true,
+            get() {
+                executions += 1;
+                throw new Error(`hostile ${method} accessor`);
+            },
+        });
+        assert.doesNotThrow(() => {
+            assert.deepEqual(readPlayerSubtitleAutomation({ storage, options: smart }), denied);
+        });
+        assert.equal(executions, 1);
+    }
+});
+
 const record = (storage, options = smart) => {
     storage.setItem(policy.STORAGE_KEY, JSON.stringify(options));
     return recordExplicitLocalChoice({

@@ -115,16 +115,22 @@ const snapshotExactPolicy = (candidate) => {
     }
 };
 const readPlayerStoredTuple = (storage) => {
-    if (!storage || typeof storage.getItem !== 'function') return null;
+    let getItem;
+    try {
+        getItem = storage?.getItem;
+    } catch {
+        return null;
+    }
+    if (typeof getItem !== 'function') return null;
     let policyRaw;
     let installationDigestRaw;
     let receiptRaw;
     let revisionRaw;
     try {
-        policyRaw = storage.getItem(policy.STORAGE_KEY);
-        installationDigestRaw = storage.getItem(INSTALLATION_DIGEST_KEY);
-        receiptRaw = storage.getItem(PREFERENCE_RECEIPT_KEY);
-        revisionRaw = storage.getItem(PREFERENCE_REVISION_KEY);
+        policyRaw = Reflect.apply(getItem, storage, [policy.STORAGE_KEY]);
+        installationDigestRaw = Reflect.apply(getItem, storage, [INSTALLATION_DIGEST_KEY]);
+        receiptRaw = Reflect.apply(getItem, storage, [PREFERENCE_RECEIPT_KEY]);
+        revisionRaw = Reflect.apply(getItem, storage, [PREFERENCE_REVISION_KEY]);
     } catch {
         return null;
     }
@@ -204,14 +210,19 @@ export function readPlayerSubtitleAutomation(input = {}) {
             result(false, false, 'installation_preference_unverified');
     }
 
-    const provenance = loadStoredPreference({
-        storage,
-        sessionPreference: {
-            enabled: true,
-            language: normalized.subtitleLanguages[0],
-        },
-        globalLanguage: null,
-    });
+    let provenance;
+    try {
+        provenance = loadStoredPreference({
+            storage,
+            sessionPreference: {
+                enabled: true,
+                language: normalized.subtitleLanguages[0],
+            },
+            globalLanguage: null,
+        });
+    } catch {
+        provenance = null;
+    }
     const after = readPlayerStoredTuple(storage);
     return provenance && sameTuple(before, after) && samePolicy(after.storedPolicy, normalized) ?
         result(true, true, 'installation_preference_verified', provenance)
