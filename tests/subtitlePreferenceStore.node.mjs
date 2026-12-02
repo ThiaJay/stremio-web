@@ -417,3 +417,31 @@ test('corrupt pre-marker evidence remains unchanged on a fresh explicit choice',
   }), null);
   assert.deepEqual(storage.snapshot(), seed);
 });
+
+test('storage method accessors fail closed instead of escaping store entry points', async () => {
+  const {
+    ensureInstallationDigest, loadStoredPreference, recordExplicitLocalChoice,
+  } = await fresh();
+  for (const method of ['getItem', 'setItem', 'removeItem']) {
+    const storage = {};
+    for (const name of ['getItem', 'setItem', 'removeItem']) {
+      Object.defineProperty(storage, name, {
+        configurable: true,
+        get() {
+          if (name === method) throw new Error(`${name} accessor escaped`);
+          return () => null;
+        },
+      });
+    }
+    assert.doesNotThrow(() => assert.equal(
+      ensureInstallationDigest({ storage, randomBytes: entropy() }), null,
+    ), `ensure ${method}`);
+    assert.doesNotThrow(() => assert.equal(loadStoredPreference({
+      storage, sessionPreference: enabled,
+    }), null), `load ${method}`);
+    assert.doesNotThrow(() => assert.equal(recordExplicitLocalChoice({
+      storage, randomBytes: entropy(), sessionPreference: enabled,
+      surface: 'subtitle-settings',
+    }), null), `record ${method}`);
+  }
+});

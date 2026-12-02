@@ -84,3 +84,22 @@ test('late concurrent policy drift rejects commit without overwriting the other 
 test('late concurrent receipt drift rejects commit without restoring stale evidence',()=>{const s=storage();const originalGet=s.getItem.bind(s),originalSet=s.setItem.bind(s);let reads=0;const concurrent='{"concurrent":true}';s.getItem=(key)=>{if(key===PREFERENCE_RECEIPT_KEY&&++reads===9)originalSet(key,concurrent);return originalGet(key);};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:base(),nextOptions:{...base(),mode:'on'},localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});assert.equal(r.ok,false);assert.equal(r.rollbackVerified,false);assert.equal(s.getItem(PREFERENCE_RECEIPT_KEY),concurrent);});
 
 test('explicit Off requires a stable four-key tuple and preserves late identity drift',()=>{const s=storage();let before=base(),after={...base(),mode:'on'};assert.equal(commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}}).ok,true);before=after;after={...after,mode:'off'};const originalGet=s.getItem.bind(s),originalSet=s.setItem.bind(s),originalRemove=s.removeItem.bind(s);let receiptRemoved=false,digestReadsAfterRemoval=0;const concurrent='cd'.repeat(32);s.removeItem=(key)=>{originalRemove(key);if(key===PREFERENCE_RECEIPT_KEY)receiptRemoved=true;};s.getItem=(key)=>{if(receiptRemoved&&key===INSTALLATION_DIGEST_KEY&&++digestReadsAfterRemoval===2)originalSet(key,concurrent);return originalGet(key);};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'off'}});assert.equal(r.ok,false);assert.equal(r.rollbackVerified,false);assert.equal(s.getItem(INSTALLATION_DIGEST_KEY),concurrent);});
+
+test('storage method accessors fail closed instead of escaping the settings writer',()=>{
+    for(const method of ['getItem','setItem','removeItem']){
+        const s={};
+        for(const name of ['getItem','setItem','removeItem']){
+            Object.defineProperty(s,name,{configurable:true,get(){
+                if(name===method)throw Error(name+' accessor escaped');
+                return ()=>null;
+            }});
+        }
+        assert.doesNotThrow(()=>assert.equal(commitSubtitleSettingsChoice({
+            storage:s,
+            randomBytes:entropy,
+            currentOptions:base(),
+            nextOptions:{...base(),mode:'on'},
+            localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'},
+        }).ok,false),method);
+    }
+});

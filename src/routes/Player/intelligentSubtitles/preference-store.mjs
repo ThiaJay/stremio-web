@@ -39,10 +39,16 @@ const snapshotRequest = (value, allowedKeys, requiredKeys) => {
 };
 const exactKeys = (value, keys) => value && typeof value === 'object' &&
     !Array.isArray(value) && Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
-const hasStorage = (storage) => storage &&
-    typeof storage.getItem === 'function' &&
-    typeof storage.setItem === 'function' &&
-    typeof storage.removeItem === 'function';
+const hasStorage = (storage) => {
+    try {
+        return Boolean(storage &&
+            typeof storage.getItem === 'function' &&
+            typeof storage.setItem === 'function' &&
+            typeof storage.removeItem === 'function');
+    } catch {
+        return false;
+    }
+};
 const safeGet = (storage, key) => {
     try {
         const value = storage.getItem(key);

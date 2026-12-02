@@ -77,10 +77,16 @@ const snapshotOptions = (value) => {
     if (!understoodLanguages || !subtitleLanguages) return null;
     return Object.freeze({ ...record, understoodLanguages, subtitleLanguages });
 };
-const hasStorage = (storage) => storage &&
-    typeof storage.getItem === 'function' &&
-    typeof storage.setItem === 'function' &&
-    typeof storage.removeItem === 'function';
+const hasStorage = (storage) => {
+    try {
+        return Boolean(storage &&
+            typeof storage.getItem === 'function' &&
+            typeof storage.setItem === 'function' &&
+            typeof storage.removeItem === 'function');
+    } catch {
+        return false;
+    }
+};
 const safeGet = (storage, key) => {
     try {
         const value = storage.getItem(key);
