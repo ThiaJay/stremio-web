@@ -337,6 +337,33 @@ test('late concurrent digest drift rejects promotion without overwriting the oth
   assert.ok(storage.snapshot()[PREFERENCE_RECEIPT_KEY]);
 });
 
+test('concurrent digest acquired before this transaction is never removed by rollback', async () => {
+  const {
+    recordExplicitLocalChoice, INSTALLATION_DIGEST_KEY, PREFERENCE_REVISION_KEY,
+  } = await fresh();
+  const storage = memoryStorage();
+  const originalGet = storage.getItem.bind(storage);
+  const originalSet = storage.setItem.bind(storage);
+  let digestReads = 0;
+  const concurrentDigest = 'cd'.repeat(32);
+  storage.getItem = (key) => {
+    if (key === INSTALLATION_DIGEST_KEY && ++digestReads === 2) {
+      originalSet(key, concurrentDigest);
+    }
+    return originalGet(key);
+  };
+  storage.setItem = (key, value) => {
+    if (key === PREFERENCE_REVISION_KEY) throw new Error('force transaction failure');
+    originalSet(key, value);
+  };
+  assert.equal(recordExplicitLocalChoice({
+    storage, randomBytes: entropy(), sessionPreference: enabled,
+    globalLanguage: 'eng', surface: 'subtitle-settings',
+  }), null);
+  assert.equal(storage.snapshot()[INSTALLATION_DIGEST_KEY], concurrentDigest);
+  assert.equal(storage.snapshot()[PREFERENCE_REVISION_KEY], undefined);
+});
+
 test('late concurrent receipt drift rejects promotion without restoring stale evidence', async () => {
   const { recordExplicitLocalChoice, PREFERENCE_RECEIPT_KEY } = await fresh();
   const storage = memoryStorage();
