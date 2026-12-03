@@ -116,14 +116,12 @@ const parseEnvelope = (raw, installationDigest) => {
     return Object.freeze({ envelope, receipt });
 };
 
-export function ensureInstallationDigest(input = {}) {
-    const request = snapshotRequest(input, ['storage', 'randomBytes'], ['storage']);
-    if (!request) return null;
-    const { storage, randomBytes } = request;
+const acquireInstallationDigest = (storage, randomBytes) => {
     if (!hasStorage(storage)) return null;
     const before = safeGet(storage, INSTALLATION_DIGEST_KEY);
     if (before === undefined) return null;
-    if (before !== null) return DIGEST.test(before) ? before : null;
+    if (before !== null) return DIGEST.test(before) ?
+        Object.freeze({ digest: before, created: false }) : null;
     if (typeof randomBytes !== 'function') return null;
     let generated;
     try {
@@ -132,6 +130,7 @@ export function ensureInstallationDigest(input = {}) {
         return null;
     }
     if (!generated) return null;
+    if (safeGet(storage, INSTALLATION_DIGEST_KEY) !== before) return null;
     try {
         storage.setItem(INSTALLATION_DIGEST_KEY, generated);
     } catch {
@@ -142,7 +141,14 @@ export function ensureInstallationDigest(input = {}) {
         restore(storage, [[INSTALLATION_DIGEST_KEY, before]], [[INSTALLATION_DIGEST_KEY, generated]]);
         return null;
     }
-    return generated;
+    return Object.freeze({ digest: generated, created: true });
+};
+
+export function ensureInstallationDigest(input = {}) {
+    const request = snapshotRequest(input, ['storage', 'randomBytes'], ['storage']);
+    if (!request) return null;
+    const acquired = acquireInstallationDigest(request.storage, request.randomBytes);
+    return acquired?.digest || null;
 }
 
 export function loadStoredPreference(input = {}) {
@@ -202,9 +208,11 @@ export function recordExplicitLocalChoice(input = {}) {
     ];
     if (digestBefore === null && (revisionBefore !== null || receiptBefore !== null)) return null;
     if (revisionBefore !== null && receiptBefore === null) return null;
-    const installationDigest = ensureInstallationDigest({ storage, randomBytes });
-    if (!installationDigest) return null;
-    const digestWrite = [[INSTALLATION_DIGEST_KEY, installationDigest]];
+    const acquiredDigest = acquireInstallationDigest(storage, randomBytes);
+    if (!acquiredDigest) return null;
+    const installationDigest = acquiredDigest.digest;
+    const digestWrite = acquiredDigest.created ?
+        [[INSTALLATION_DIGEST_KEY, installationDigest]] : [];
     const rollbackDigest = () => restore(storage, snapshots, digestWrite);
     const previous = receiptBefore === null ? null : parseEnvelope(receiptBefore, installationDigest);
     const revisionMarker = parseRevision(revisionBefore);
@@ -248,7 +256,7 @@ export function recordExplicitLocalChoice(input = {}) {
         return null;
     }
     const transactionWrites = [
-        [INSTALLATION_DIGEST_KEY, installationDigest],
+        ...digestWrite,
         [PREFERENCE_REVISION_KEY, String(preferenceRevision)],
         [PREFERENCE_RECEIPT_KEY, raw],
     ];
