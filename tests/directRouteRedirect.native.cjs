@@ -10,7 +10,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
 const vm = require('node:vm');
-const url = require('node:url');
 const { execFileSync } = require('node:child_process');
 const current = require('../spaHistoryFallback.cjs');
 const devRoutes = () => require('../devDirectRoutes.cjs');
@@ -89,7 +88,7 @@ test('history fallback and browser address rewrite are the same as 75f510db', ()
     assert.equal(String(catchAll.from), String(oldCatchAll.from));
     assert.equal(lf(String(catchAll.to)), String(oldCatchAll.to));
     for (const target of ['/api\\private?x=1', '/a\\b\\c.js?q=\\', '/missing?a=1#b']) {
-        const parsedUrl = url.parse(target);
+        const parsedUrl = { pathname: new URL(target, 'http://stremio.invalid').pathname };
         assert.equal(catchAll.to({ parsedUrl }), oldCatchAll.to({ parsedUrl }), target);
     }
     assert.equal(lf(String(current.canonicalizeInitialClientPath)), String(base.canonicalizeInitialClientPath));
@@ -236,13 +235,21 @@ test('development redirect over HTTP, including the earlier backslash matching a
 test('the redirect uses originalUrl and encodes characters that are unsafe in a header', () => {
     const headers = {};
     const res = { setHeader: (name, value) => headers[name] = value, end() {} };
-    current.redirectToHashRoute({ url: '/stripped', originalUrl: '/library/a b\r\nX: 1\t\u007fé' }, res);
+    current.redirectToHashRoute({
+        url: '/stripped',
+        originalUrl: '/library/a b\r\nX: 1\t\u007fé😀\ud800'
+    }, res);
     assert.equal(res.statusCode, 302);
-    assert.equal(headers.Location, '/#/library/a%20b%0D%0AX:%201%09%7F%E9');
+    assert.equal(headers.Location,
+        '/#/library/a%20b%0D%0AX:%201%09%7F%C3%A9%F0%9F%98%80%EF%BF%BD');
 });
 
 test('browser bundle module still needs no other module', () => {
     assert.doesNotMatch(read('spaHistoryFallback.cjs'), /require\(/);
+});
+
+test('development redirect avoids the deprecated legacy URL parser', () => {
+    assert.doesNotMatch(read('devDirectRoutes.cjs'), /require\(['"]url['"]\)|url\.parse\(/);
 });
 
 test('HashRouter opts out of React transitions (source text only)', () => {
