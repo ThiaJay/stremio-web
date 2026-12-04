@@ -324,7 +324,7 @@ test('late concurrent digest drift rejects promotion without overwriting the oth
   let digestReads = 0;
   const concurrentDigest = 'cd'.repeat(32);
   storage.getItem = (key) => {
-    if (key === INSTALLATION_DIGEST_KEY && ++digestReads === 5) {
+    if (key === INSTALLATION_DIGEST_KEY && ++digestReads === 7) {
       originalSet(key, concurrentDigest);
     }
     return originalGet(key);
@@ -362,6 +362,44 @@ test('concurrent digest acquired before this transaction is never removed by rol
   }), null);
   assert.equal(storage.snapshot()[INSTALLATION_DIGEST_KEY], concurrentDigest);
   assert.equal(storage.snapshot()[PREFERENCE_REVISION_KEY], undefined);
+});
+
+test('concurrent generation observed during identity acquisition is never overwritten', async () => {
+  const {
+    recordExplicitLocalChoice, INSTALLATION_DIGEST_KEY,
+    PREFERENCE_RECEIPT_KEY, PREFERENCE_REVISION_KEY,
+  } = await fresh();
+  const original = memoryStorage();
+  assert.ok(recordExplicitLocalChoice({
+    storage: original, randomBytes: entropy(), sessionPreference: enabled,
+    globalLanguage: 'eng', surface: 'first-run',
+  }));
+  const concurrent = memoryStorage(original.snapshot());
+  assert.ok(recordExplicitLocalChoice({
+    storage: concurrent,
+    sessionPreference: { enabled: true, language: 'fra', source: 'external' },
+    globalLanguage: 'fra', surface: 'subtitle-settings',
+  }));
+  const concurrentGeneration = concurrent.snapshot();
+
+  const storage = memoryStorage(original.snapshot());
+  const originalGet = storage.getItem.bind(storage);
+  const originalSet = storage.setItem.bind(storage);
+  let digestReads = 0;
+  storage.getItem = (key) => {
+    if (key === INSTALLATION_DIGEST_KEY && ++digestReads === 2) {
+      originalSet(PREFERENCE_REVISION_KEY, concurrentGeneration[PREFERENCE_REVISION_KEY]);
+      originalSet(PREFERENCE_RECEIPT_KEY, concurrentGeneration[PREFERENCE_RECEIPT_KEY]);
+    }
+    return originalGet(key);
+  };
+
+  assert.equal(recordExplicitLocalChoice({
+    storage,
+    sessionPreference: { enabled: true, language: 'spa', source: 'embedded' },
+    globalLanguage: 'spa', surface: 'subtitle-settings',
+  }), null);
+  assert.deepEqual(storage.snapshot(), concurrentGeneration);
 });
 
 test('late concurrent receipt drift rejects promotion without restoring stale evidence', async () => {
