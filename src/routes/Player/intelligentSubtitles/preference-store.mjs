@@ -261,6 +261,12 @@ export function recordExplicitLocalChoice(input = {}) {
         [PREFERENCE_RECEIPT_KEY, raw],
     ];
     const rollbackTransaction = (written = transactionWrites) => restore(storage, snapshots, written);
+    if (safeGet(storage, INSTALLATION_DIGEST_KEY) !== installationDigest ||
+            safeGet(storage, PREFERENCE_REVISION_KEY) !== revisionBefore ||
+            safeGet(storage, PREFERENCE_RECEIPT_KEY) !== receiptBefore) {
+        rollbackDigest();
+        return null;
+    }
     try {
         storage.setItem(PREFERENCE_REVISION_KEY, String(preferenceRevision));
         storage.setItem(PREFERENCE_RECEIPT_KEY, raw);
