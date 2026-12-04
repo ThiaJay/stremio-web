@@ -23,11 +23,15 @@ function isDeepClientRoute(pathname) {
     return isClientRoute(pathname) && pathname.indexOf('/', 1) !== -1;
 }
 
-// Node reads request targets as one byte per character. Printable ASCII, including
-// existing percent escapes, is kept exactly. Anything else is escaped for the header.
-function escapeHeaderByte(character) {
-    const code = character.charCodeAt(0);
-    return '%' + (code < 16 ? '0' : '') + code.toString(16).toUpperCase();
+// Printable ASCII, including existing percent escapes, is kept exactly. Other
+// Unicode code points are encoded as UTF-8. An isolated UTF-16 surrogate cannot
+// identify a route character, so it is replaced rather than throwing.
+function escapeHeaderCharacter(character) {
+    try {
+        return encodeURIComponent(character);
+    } catch (_) {
+        return '%EF%BF%BD';
+    }
 }
 
 // The target always begins with "/#", so it cannot leave this origin or be
@@ -37,7 +41,7 @@ function redirectToHashRoute(req, res) {
     const target = String(req.originalUrl || req.url).replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '');
     res.statusCode = 302;
     res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Location', '/#' + target.replace(/[^\x21-\x7e]/g, escapeHeaderByte));
+    res.setHeader('Location', '/#' + target.replace(/[^\x21-\x7e]/gu, escapeHeaderCharacter));
     res.setHeader('Content-Length', '0');
     res.end();
 }
