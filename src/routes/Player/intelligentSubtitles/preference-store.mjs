@@ -269,6 +269,16 @@ export function recordExplicitLocalChoice(input = {}) {
     }
     try {
         storage.setItem(PREFERENCE_REVISION_KEY, String(preferenceRevision));
+        // A second context can commit the same next revision with a different
+        // receipt between these two storage writes. Re-read the whole generation
+        // before this transaction writes its receipt so that newer evidence is
+        // preserved instead of being silently replaced.
+        if (safeGet(storage, INSTALLATION_DIGEST_KEY) !== installationDigest ||
+                safeGet(storage, PREFERENCE_REVISION_KEY) !== String(preferenceRevision) ||
+                safeGet(storage, PREFERENCE_RECEIPT_KEY) !== receiptBefore) {
+            rollbackTransaction();
+            return null;
+        }
         storage.setItem(PREFERENCE_RECEIPT_KEY, raw);
     } catch {
         rollbackTransaction();

@@ -402,6 +402,44 @@ test('concurrent generation observed during identity acquisition is never overwr
   assert.deepEqual(storage.snapshot(), concurrentGeneration);
 });
 
+test('concurrent generation committed between revision and receipt writes is preserved', async () => {
+  const {
+    recordExplicitLocalChoice, PREFERENCE_RECEIPT_KEY, PREFERENCE_REVISION_KEY,
+  } = await fresh();
+  const original = memoryStorage();
+  assert.ok(recordExplicitLocalChoice({
+    storage: original, randomBytes: entropy(), sessionPreference: enabled,
+    globalLanguage: 'eng', surface: 'first-run',
+  }));
+  const concurrent = memoryStorage(original.snapshot());
+  assert.ok(recordExplicitLocalChoice({
+    storage: concurrent,
+    sessionPreference: { enabled: true, language: 'fra', source: 'external' },
+    globalLanguage: 'fra', surface: 'subtitle-settings',
+  }));
+  const concurrentGeneration = concurrent.snapshot();
+
+  const storage = memoryStorage(original.snapshot());
+  const originalSet = storage.setItem.bind(storage);
+  let injected = false;
+  storage.setItem = (key, value) => {
+    originalSet(key, value);
+    if (!injected && key === PREFERENCE_REVISION_KEY &&
+            value === concurrentGeneration[PREFERENCE_REVISION_KEY]) {
+      injected = true;
+      originalSet(PREFERENCE_RECEIPT_KEY, concurrentGeneration[PREFERENCE_RECEIPT_KEY]);
+    }
+  };
+
+  assert.equal(recordExplicitLocalChoice({
+    storage,
+    sessionPreference: { enabled: true, language: 'spa', source: 'embedded' },
+    globalLanguage: 'spa', surface: 'subtitle-settings',
+  }), null);
+  assert.equal(injected, true);
+  assert.deepEqual(storage.snapshot(), concurrentGeneration);
+});
+
 test('late concurrent receipt drift rejects promotion without restoring stale evidence', async () => {
   const { recordExplicitLocalChoice, PREFERENCE_RECEIPT_KEY } = await fresh();
   const storage = memoryStorage();
