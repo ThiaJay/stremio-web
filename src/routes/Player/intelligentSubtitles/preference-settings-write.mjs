@@ -226,6 +226,18 @@ export function commitSubtitleSettingsChoice(input = {}) {
         ];
         try {
             storage.removeItem(PREFERENCE_RECEIPT_KEY);
+            const receiptRemoved = new Map([
+                [policy.STORAGE_KEY, policyRaw],
+                [INSTALLATION_DIGEST_KEY, snapshots[1][1]],
+                [PREFERENCE_RECEIPT_KEY, null],
+                [PREFERENCE_REVISION_KEY, snapshots[3][1]],
+            ]);
+            // Removing receipt and revision is not atomic in Web Storage. Refuse
+            // the second removal if another context committed a new generation
+            // after this transaction removed the old receipt.
+            if (!tupleMatches(readTuple(), receiptRemoved)) {
+                return fail(transactionWrites);
+            }
             storage.removeItem(PREFERENCE_REVISION_KEY);
         } catch {
             return fail(transactionWrites);
