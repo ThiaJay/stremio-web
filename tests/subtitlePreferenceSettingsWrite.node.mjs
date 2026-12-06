@@ -66,6 +66,49 @@ test('hostile option and event records fail closed without accessor execution or
     assert.equal(reads,0);
 });
 test('explicit off revokes receipt and revision then persists off',()=>{const s=storage();let before=base(),after={...base(),mode:'on'};assert.equal(commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}}).ok,true);before=after;after={...after,mode:'off'};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'off'}});assert.equal(r.ok,true);assert.equal(s.getItem(PREFERENCE_RECEIPT_KEY),null);assert.equal(s.getItem(PREFERENCE_REVISION_KEY),null);});
+test('explicit Off preserves a complete generation committed between its two removals',()=>{
+    const policyKey='stremio.enhanced.subtitlePolicy.v1';
+    const concurrentStore=storage();
+    let concurrentBefore=base();
+    let concurrentAfter={...base(),mode:'on'};
+    assert.equal(commitSubtitleSettingsChoice({storage:concurrentStore,randomBytes:entropy,currentOptions:concurrentBefore,nextOptions:concurrentAfter,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}}).ok,true);
+    concurrentBefore=concurrentAfter;
+    concurrentAfter={...concurrentAfter,subtitleLanguages:['fr']};
+    assert.equal(commitSubtitleSettingsChoice({storage:concurrentStore,randomBytes:entropy,currentOptions:concurrentBefore,nextOptions:concurrentAfter,localChoiceEvent:{surface:'subtitle-settings',control:'subtitle-primary',value:'fr'}}).ok,true);
+    const concurrent={
+        policy:concurrentStore.getItem(policyKey),
+        digest:concurrentStore.getItem(INSTALLATION_DIGEST_KEY),
+        receipt:concurrentStore.getItem(PREFERENCE_RECEIPT_KEY),
+        revision:concurrentStore.getItem(PREFERENCE_REVISION_KEY),
+    };
+
+    const s=storage();
+    let before=base();
+    let after={...base(),mode:'on'};
+    assert.equal(commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}}).ok,true);
+    before=after;
+    after={...after,mode:'off'};
+    const originalRemove=s.removeItem.bind(s);
+    const originalSet=s.setItem.bind(s);
+    let injected=false;
+    s.removeItem=(key)=>{
+        originalRemove(key);
+        if(key===PREFERENCE_RECEIPT_KEY&&!injected){
+            injected=true;
+            originalSet(policyKey,concurrent.policy);
+            originalSet(INSTALLATION_DIGEST_KEY,concurrent.digest);
+            originalSet(PREFERENCE_RECEIPT_KEY,concurrent.receipt);
+            originalSet(PREFERENCE_REVISION_KEY,concurrent.revision);
+        }
+    };
+    const result=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'off'}});
+    assert.equal(result.ok,false);
+    assert.equal(result.rollbackVerified,false);
+    assert.equal(s.getItem(policyKey),concurrent.policy);
+    assert.equal(s.getItem(INSTALLATION_DIGEST_KEY),concurrent.digest);
+    assert.equal(s.getItem(PREFERENCE_RECEIPT_KEY),concurrent.receipt);
+    assert.equal(s.getItem(PREFERENCE_REVISION_KEY),concurrent.revision);
+});
 test('unknown immediate policy readback drift is never overwritten by rollback',()=>{const originalRaw=JSON.stringify(base());const s=storage({'stremio.enhanced.subtitlePolicy.v1':originalRaw});const original=s.setItem;let driftedRaw;s.setItem=(k,v)=>{const stored=k==='stremio.enhanced.subtitlePolicy.v1'?`${v} `:v;if(k==='stremio.enhanced.subtitlePolicy.v1')driftedRaw=stored;original.call(s,k,stored);};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:base(),nextOptions:{...base(),mode:'on'},localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});assert.equal(r.ok,false);assert.equal(r.rollbackVerified,false);assert.equal(s.getItem('stremio.enhanced.subtitlePolicy.v1'),driftedRaw);assert.notEqual(driftedRaw,`${originalRaw} `);});
 test('language event rebinds evidence and increments the independent revision marker',()=>{const s=storage();let before=base(),after={...base(),mode:'on'};commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});before=after;after={...after,subtitleLanguages:['fr']};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:()=>{throw Error('reuse');},currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'subtitle-primary',value:'fr'}});assert.equal(r.ok,true);assert.equal(r.provenance.preferenceRevision,2);assert.equal(r.provenance.binding.sessionLanguage,'fr');assert.equal(s.getItem(PREFERENCE_REVISION_KEY),'2');});
 test('fresh automatic-mode choice upgrades valid pre-marker evidence',()=>{const s=storage();let before=base(),after={...before,mode:'on'};assert.equal(commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}}).ok,true);s.removeItem(PREFERENCE_REVISION_KEY);before=after;after={...after,mode:'smart'};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:()=>{throw Error('reuse');},currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'smart'}});assert.equal(r.ok,true);assert.equal(r.provenance.preferenceRevision,2);assert.equal(s.getItem(PREFERENCE_REVISION_KEY),'2');});
