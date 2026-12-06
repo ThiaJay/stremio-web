@@ -19,29 +19,46 @@ const provenanceRequestKeys = [
   'preferenceProvenance', 'activeInstallationDigest',
 ];
 
+const snapshotLimits = Object.freeze({
+  maxDepth: 4,
+  maxRecords: 32,
+  maxKeysPerRecord: 16,
+});
+
 const closedPlainDataClone = (value) => {
   try {
     if (typeof globalThis.structuredClone !== 'function') return null;
     const visited = new Set();
-    const inspect = (candidate) => {
+    const active = new Set();
+    let recordCount = 0;
+    const inspect = (candidate, depth = 0) => {
       if (candidate == null || ['string', 'number', 'boolean', 'undefined'].includes(typeof candidate)) {
         return true;
       }
-      if (typeof candidate !== 'object' || Array.isArray(candidate)) return false;
+      if (typeof candidate !== 'object' || Array.isArray(candidate) ||
+          depth > snapshotLimits.maxDepth || active.has(candidate)) return false;
       if (visited.has(candidate)) return true;
       visited.add(candidate);
+      active.add(candidate);
+      recordCount += 1;
+      if (recordCount > snapshotLimits.maxRecords) return false;
       const prototype = Object.getPrototypeOf(candidate);
       if (prototype !== Object.prototype && prototype !== null) return false;
+      const candidateKeys = Reflect.ownKeys(candidate);
+      if (candidateKeys.length > snapshotLimits.maxKeysPerRecord) return false;
       const descriptors = Object.getOwnPropertyDescriptors(candidate);
       const keys = Reflect.ownKeys(descriptors);
-      return keys.every((key) => typeof key === 'string' &&
-        descriptors[key].enumerable && own(descriptors[key], 'value') &&
-        inspect(descriptors[key].value));
+      if (keys.length !== candidateKeys.length || !keys.every((key) =>
+        typeof key === 'string' && descriptors[key].enumerable &&
+        own(descriptors[key], 'value') &&
+        inspect(descriptors[key].value, depth + 1))) return false;
+      active.delete(candidate);
+      return true;
     };
     if (!inspect(value)) return null;
     // Structured clone rejects Proxy values even when their reflection traps
-    // impersonate a plain record. The descriptor walk above rejects accessors
-    // throughout the graph before cloning can evaluate them.
+    // impersonate a plain record. The bounded descriptor walk above rejects
+    // accessors and cyclic authority graphs before cloning can evaluate them.
     return globalThis.structuredClone(value);
   } catch {
     return null;

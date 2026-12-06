@@ -22,7 +22,7 @@ const enabled = Object.freeze({ enabled: true, language: 'eng', source: 'embedde
 
 test('Foundation runtime modules retain their exact reviewed Git blob identities', async () => {
   for (const [name, expected] of [
-    ['preference-provenance.mjs', 'b52a3dbdc27f7a7e13ab586e0bf41d440fee147a'],
+    ['preference-provenance.mjs', '695c6243377a163f6aa0a7ee55288cabcacf8a51'],
     ['preference-receipt.mjs', '11bef5a94f86df746f51720511ef09ff39e7ce9a'],
   ]) {
     const content = await readFile(new URL("../src/routes/Player/intelligentSubtitles/" + name, import.meta.url));
@@ -546,5 +546,25 @@ test('storage method accessors fail closed instead of escaping store entry point
       storage, randomBytes: entropy(), sessionPreference: enabled,
       surface: 'subtitle-settings',
     }), null), `record ${method}`);
+  }
+});
+
+test('Foundation provenance snapshots reject oversized, over-deep and cyclic record graphs', async () => {
+  const { snapshotPreferenceDataRecord } = await import(
+    `../src/routes/Player/intelligentSubtitles/preference-provenance.mjs?graph=${Math.random()}`
+  );
+  const wide = Object.fromEntries(
+    Array.from({ length: 17 }, (_, index) => [`field${index}`, index]),
+  );
+  const deep = {};
+  let cursor = deep;
+  for (let depth = 0; depth < 5; depth += 1) {
+    cursor.next = {};
+    cursor = cursor.next;
+  }
+  const cyclic = {};
+  cyclic.self = cyclic;
+  for (const value of [wide, deep, cyclic]) {
+    assert.equal(snapshotPreferenceDataRecord({ value }, ['value']), null);
   }
 });
