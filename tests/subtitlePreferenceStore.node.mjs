@@ -22,7 +22,7 @@ const enabled = Object.freeze({ enabled: true, language: 'eng', source: 'embedde
 
 test('Foundation runtime modules retain their exact reviewed Git blob identities', async () => {
   for (const [name, expected] of [
-    ['preference-provenance.mjs', '92f5d3895862483f24a6ba392aa69f00723b1d80'],
+    ['preference-provenance.mjs', 'b3c40c8b713e297ad85efeab410485dc5f1d838f'],
     ['preference-receipt.mjs', '11bef5a94f86df746f51720511ef09ff39e7ce9a'],
   ]) {
     const content = await readFile(new URL("../src/routes/Player/intelligentSubtitles/" + name, import.meta.url));
@@ -589,4 +589,44 @@ test('Foundation clone primitive remains pinned after module evaluation', async 
   } finally {
     globalThis.structuredClone = original;
   }
+});
+
+test('Foundation reflection boundary remains pinned after module evaluation', async () => {
+  const provenance = await import(
+    `../src/routes/Player/intelligentSubtitles/preference-provenance.mjs?reflection=${Math.random()}`
+  );
+  const originals = {
+    hasOwn: Object.hasOwn,
+    getPrototypeOf: Object.getPrototypeOf,
+    getOwnPropertyDescriptors: Object.getOwnPropertyDescriptors,
+    ownKeys: Reflect.ownKeys,
+    fromEntries: Object.fromEntries,
+    freeze: Object.freeze,
+  };
+  let replacementCalls = 0;
+  let snapshot;
+  Object.hasOwn = () => { replacementCalls += 1; return false; };
+  Object.getPrototypeOf = () => { replacementCalls += 1; return null; };
+  Object.getOwnPropertyDescriptors = () => {
+    replacementCalls += 1;
+    return { enabled: { enumerable: true, value: false } };
+  };
+  Reflect.ownKeys = () => { replacementCalls += 1; return []; };
+  Object.fromEntries = () => { replacementCalls += 1; return { enabled: false }; };
+  Object.freeze = () => { replacementCalls += 1; return { enabled: false }; };
+  try {
+    snapshot = provenance.snapshotPreferenceDataRecord(
+      { enabled: true }, ['enabled'], ['enabled'],
+    );
+  } finally {
+    Object.hasOwn = originals.hasOwn;
+    Object.getPrototypeOf = originals.getPrototypeOf;
+    Object.getOwnPropertyDescriptors = originals.getOwnPropertyDescriptors;
+    Reflect.ownKeys = originals.ownKeys;
+    Object.fromEntries = originals.fromEntries;
+    Object.freeze = originals.freeze;
+  }
+  assert.deepEqual(snapshot, { enabled: true });
+  assert.equal(Object.isFrozen(snapshot), true);
+  assert.equal(replacementCalls, 0);
 });

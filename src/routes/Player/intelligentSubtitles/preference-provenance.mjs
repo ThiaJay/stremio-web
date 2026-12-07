@@ -7,11 +7,22 @@ const validDigest = (value) => typeof value === 'string' &&
   value !== nullDigest && digest.test(value);
 const kinds = new Set(['same-installation-setting', 'explicit-local-choice']);
 const surfaces = new Set(['first-run', 'subtitle-settings']);
-const own = (value, key) => Object.prototype.hasOwnProperty.call(value || {}, key);
+const own = (value, key) => hasOwnIntrinsic(value || {}, key);
 // Capture the platform primitive once. Later same-realm replacement must not
 // become an authority-bearing clone implementation during verification.
 const structuredCloneIntrinsic = typeof globalThis.structuredClone === 'function'
   ? globalThis.structuredClone.bind(globalThis) : null;
+// Snapshot all reflection and record-construction primitives used by this
+// authority boundary. Later same-realm replacement must not redefine what was
+// inspected, what was copied or whether the returned record is frozen.
+const hasOwnIntrinsic = Object.hasOwn.bind(Object);
+const getPrototypeOfIntrinsic = Object.getPrototypeOf.bind(Object);
+const getOwnPropertyDescriptorsIntrinsic =
+  Object.getOwnPropertyDescriptors.bind(Object);
+const ownKeysIntrinsic = Reflect.ownKeys.bind(Reflect);
+const fromEntriesIntrinsic = Object.fromEntries.bind(Object);
+const freezeIntrinsic = Object.freeze.bind(Object);
+const plainObjectPrototype = Object.prototype;
 const preferenceKeys = ['enabled', 'language', 'source'];
 const evidenceKeys = [
   'schemaVersion', 'kind', 'installationDigest', 'preferenceRevision',
@@ -23,7 +34,7 @@ const provenanceRequestKeys = [
   'preferenceProvenance', 'activeInstallationDigest',
 ];
 
-const snapshotLimits = Object.freeze({
+const snapshotLimits = freezeIntrinsic({
   maxDepth: 4,
   maxRecords: 32,
   maxKeysPerRecord: 16,
@@ -46,12 +57,12 @@ const closedPlainDataClone = (value) => {
       active.add(candidate);
       recordCount += 1;
       if (recordCount > snapshotLimits.maxRecords) return false;
-      const prototype = Object.getPrototypeOf(candidate);
-      if (prototype !== Object.prototype && prototype !== null) return false;
-      const candidateKeys = Reflect.ownKeys(candidate);
+      const prototype = getPrototypeOfIntrinsic(candidate);
+      if (prototype !== plainObjectPrototype && prototype !== null) return false;
+      const candidateKeys = ownKeysIntrinsic(candidate);
       if (candidateKeys.length > snapshotLimits.maxKeysPerRecord) return false;
-      const descriptors = Object.getOwnPropertyDescriptors(candidate);
-      const keys = Reflect.ownKeys(descriptors);
+      const descriptors = getOwnPropertyDescriptorsIntrinsic(candidate);
+      const keys = ownKeysIntrinsic(descriptors);
       if (keys.length !== candidateKeys.length || !keys.every((key) =>
         typeof key === 'string' && descriptors[key].enumerable &&
         own(descriptors[key], 'value') &&
@@ -78,16 +89,16 @@ export const snapshotPreferenceDataRecord = (
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     const detached = closedPlainDataClone(value);
     if (!detached) return null;
-    const prototype = Object.getPrototypeOf(detached);
-    if (prototype !== Object.prototype && prototype !== null) return null;
-    const descriptors = Object.getOwnPropertyDescriptors(detached);
-    const keys = Reflect.ownKeys(descriptors);
+    const prototype = getPrototypeOfIntrinsic(detached);
+    if (prototype !== plainObjectPrototype && prototype !== null) return null;
+    const descriptors = getOwnPropertyDescriptorsIntrinsic(detached);
+    const keys = ownKeysIntrinsic(descriptors);
     if (keys.some((key) => typeof key !== 'string' ||
         (allowedKeys && !allowedKeys.includes(key)) ||
         !descriptors[key].enumerable || !own(descriptors[key], 'value'))) return null;
     if (requiredKeys && (keys.length !== requiredKeys.length ||
         requiredKeys.some((key) => !keys.includes(key)))) return null;
-    return Object.freeze(Object.fromEntries(keys.map((key) => [key, descriptors[key].value])));
+    return freezeIntrinsic(fromEntriesIntrinsic(keys.map((key) => [key, descriptors[key].value])));
   } catch {
     return null;
   }
@@ -98,7 +109,7 @@ const text = (value) => typeof value === 'string' && value.trim()
 const source = (value) => ['embedded', 'external'].includes(value) ? value : null;
 
 export function subtitlePreferenceSnapshot(value) {
-  if (value == null) return Object.freeze({});
+  if (value == null) return freezeIntrinsic({});
   const preference = dataRecord(value, preferenceKeys);
   if (!preference) return null;
   if (own(preference, 'enabled') && preference.enabled !== null &&
@@ -110,7 +121,7 @@ export function subtitlePreferenceSnapshot(value) {
   return preference;
 }
 
-const bindingFromPreference = (sessionPreference, globalLanguage) => Object.freeze({
+const bindingFromPreference = (sessionPreference, globalLanguage) => freezeIntrinsic({
   sessionEnabled: own(sessionPreference, 'enabled') ? sessionPreference.enabled : null,
   sessionLanguage: text(sessionPreference.language),
   globalLanguage: text(globalLanguage),
@@ -119,10 +130,10 @@ const bindingFromPreference = (sessionPreference, globalLanguage) => Object.free
 
 export function preferenceBinding(input = {}) {
   const request = dataRecord(input);
-  if (!request) return bindingFromPreference(Object.freeze({}), null);
+  if (!request) return bindingFromPreference(freezeIntrinsic({}), null);
   const { sessionPreference, globalLanguage } = request;
   const preference = subtitlePreferenceSnapshot(sessionPreference);
-  return bindingFromPreference(preference || Object.freeze({}), globalLanguage);
+  return bindingFromPreference(preference || freezeIntrinsic({}), globalLanguage);
 }
 
 const sameBinding = (candidate, expected) => {
@@ -150,7 +161,7 @@ export function verifySubtitlePreferenceProvenance(input = {}) {
   const requiredEvidenceKeys = evidence.kind === 'explicit-local-choice'
     ? ['schemaVersion', 'kind', 'installationDigest', 'preferenceRevision', 'surface', 'choice', 'binding']
     : ['schemaVersion', 'kind', 'installationDigest', 'preferenceRevision', 'binding'];
-  if (Reflect.ownKeys(evidence).length !== requiredEvidenceKeys.length ||
+  if (ownKeysIntrinsic(evidence).length !== requiredEvidenceKeys.length ||
       requiredEvidenceKeys.some((key) => !own(evidence, key))) return false;
   if (!validDigest(activeInstallationDigest) ||
       evidence.installationDigest !== activeInstallationDigest) return false;
