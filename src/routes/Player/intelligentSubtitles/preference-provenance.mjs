@@ -8,6 +8,10 @@ const validDigest = (value) => typeof value === 'string' &&
 const kinds = new Set(['same-installation-setting', 'explicit-local-choice']);
 const surfaces = new Set(['first-run', 'subtitle-settings']);
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value || {}, key);
+// Capture the platform primitive once. Later same-realm replacement must not
+// become an authority-bearing clone implementation during verification.
+const structuredCloneIntrinsic = typeof globalThis.structuredClone === 'function'
+  ? globalThis.structuredClone.bind(globalThis) : null;
 const preferenceKeys = ['enabled', 'language', 'source'];
 const evidenceKeys = [
   'schemaVersion', 'kind', 'installationDigest', 'preferenceRevision',
@@ -27,7 +31,7 @@ const snapshotLimits = Object.freeze({
 
 const closedPlainDataClone = (value) => {
   try {
-    if (typeof globalThis.structuredClone !== 'function') return null;
+    if (!structuredCloneIntrinsic) return null;
     const visited = new Set();
     const active = new Set();
     let recordCount = 0;
@@ -59,7 +63,7 @@ const closedPlainDataClone = (value) => {
     // Structured clone rejects Proxy values even when their reflection traps
     // impersonate a plain record. The bounded descriptor walk above rejects
     // accessors and cyclic authority graphs before cloning can evaluate them.
-    return globalThis.structuredClone(value);
+    return structuredCloneIntrinsic(value);
   } catch {
     return null;
   }

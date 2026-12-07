@@ -22,7 +22,7 @@ const enabled = Object.freeze({ enabled: true, language: 'eng', source: 'embedde
 
 test('Foundation runtime modules retain their exact reviewed Git blob identities', async () => {
   for (const [name, expected] of [
-    ['preference-provenance.mjs', '695c6243377a163f6aa0a7ee55288cabcacf8a51'],
+    ['preference-provenance.mjs', '92f5d3895862483f24a6ba392aa69f00723b1d80'],
     ['preference-receipt.mjs', '11bef5a94f86df746f51720511ef09ff39e7ce9a'],
   ]) {
     const content = await readFile(new URL("../src/routes/Player/intelligentSubtitles/" + name, import.meta.url));
@@ -566,5 +566,27 @@ test('Foundation provenance snapshots reject oversized, over-deep and cyclic rec
   cyclic.self = cyclic;
   for (const value of [wide, deep, cyclic]) {
     assert.equal(snapshotPreferenceDataRecord({ value }, ['value']), null);
+  }
+});
+
+test('Foundation clone primitive remains pinned after module evaluation', async () => {
+  const provenance = await import(
+    `../src/routes/Player/intelligentSubtitles/preference-provenance.mjs?clone=${Math.random()}`
+  );
+  const original = globalThis.structuredClone;
+  let replacementCalls = 0;
+  globalThis.structuredClone = () => {
+    replacementCalls += 1;
+    return { enabled: false, accountHydrated: true };
+  };
+  try {
+    const snapshot = provenance.snapshotPreferenceDataRecord(
+      { enabled: true }, ['enabled'], ['enabled'],
+    );
+    assert.deepEqual(snapshot, { enabled: true });
+    assert.equal(Object.isFrozen(snapshot), true);
+    assert.equal(replacementCalls, 0);
+  } finally {
+    globalThis.structuredClone = original;
   }
 });
