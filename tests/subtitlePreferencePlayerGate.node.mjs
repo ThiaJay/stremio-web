@@ -24,6 +24,12 @@ import {
     promoteStoredPreferenceReceipt,
 } from '../src/routes/Player/intelligentSubtitles/preference-receipt.mjs';
 
+const validInstallationDigest = '3f9c27e4a1b86d0f5c3e7294b8a60d1f7e2c9a4b6d8f1035c7a92e4b6d8f5f10';
+const otherInstallationDigest = '6d81c2f09a3e57b4c1d86f2a9e35b7c4d6a810f2c9e47b3a5d61f8c2e4b9a7c2';
+const digestBytes = (value) => Uint8Array.from(
+    value.match(/../g), (byte) => Number.parseInt(byte, 16),
+);
+
 class MemoryStorage {
     constructor(entries = []) {
         this.values = new Map(entries);
@@ -53,11 +59,11 @@ class DriftAfterPromotionStorage extends MemoryStorage {
     }
 }
 
-const entropy = (length) => new Uint8Array(length).fill(0x2a);
+const entropy = (length) => digestBytes(validInstallationDigest).slice(0, length);
 const smart = policy.normalise(null);
 
 test('hostile proxy preference records fail closed instead of escaping the provenance boundary', () => {
-    const digest = 'a'.repeat(64);
+    const digest = validInstallationDigest;
     const sessionPreference = { enabled: true, language: 'eng' };
     const globalLanguage = 'eng';
     const throwingProxy = (label) => new Proxy({}, {
@@ -126,7 +132,7 @@ test('hostile top-level provenance and receipt requests fail closed without gett
 });
 
 test('forwarding Proxy requests cannot impersonate closed provenance or receipt data', () => {
-    const digest = 'a'.repeat(64);
+    const digest = validInstallationDigest;
     const sessionPreference = { enabled: true, language: 'eng' };
     const binding = {
         sessionEnabled: true,
@@ -182,7 +188,7 @@ test('forwarding Proxy requests cannot impersonate closed provenance or receipt 
 });
 
 test('undeclared top-level account or migration authority fails closed', () => {
-    const activeInstallationDigest = 'a'.repeat(64);
+    const activeInstallationDigest = validInstallationDigest;
     const sessionPreference = { enabled: true, language: 'eng' };
     const globalLanguage = 'eng';
     const localChoiceEvent = {
@@ -238,7 +244,7 @@ test('undeclared top-level account or migration authority fails closed', () => {
 });
 
 test('same-installation receipts cannot promote missing or null enabled state into authority', () => {
-    const activeInstallationDigest = 'a'.repeat(64);
+    const activeInstallationDigest = validInstallationDigest;
     const globalLanguage = 'eng';
 
     for (const sessionPreference of [{ language: 'eng' }, { enabled: null, language: 'eng' }]) {
@@ -308,6 +314,55 @@ test('null installation digest cannot verify, issue or promote subtitle authorit
             binding,
         },
     }), null);
+});
+
+test('empty-input, uniform and periodic placeholder digests cannot establish subtitle authority', () => {
+    const sessionPreference = { enabled: true, language: 'eng' };
+    const globalLanguage = 'eng';
+    for (const activeInstallationDigest of [
+        'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855',
+        'a'.repeat(64),
+        'ab'.repeat(32),
+    ]) {
+        const binding = preferenceBinding({ sessionPreference, globalLanguage });
+        const receipt = {
+            schemaVersion: 1,
+            kind: 'same-installation-setting',
+            installationDigest: activeInstallationDigest,
+            preferenceRevision: 1,
+            binding,
+        };
+        assert.equal(verifySubtitlePreferenceProvenance({
+            activeInstallationDigest,
+            sessionPreference,
+            globalLanguage,
+            preferenceProvenance: receipt,
+        }), false);
+        assert.equal(issueExplicitLocalChoiceReceipt({
+            activeInstallationDigest,
+            preferenceRevision: 1,
+            sessionPreference,
+            globalLanguage,
+            localChoiceEvent: {
+                installationDigest: activeInstallationDigest,
+                preferenceRevision: 1,
+                surface: 'first-run',
+                choice: 'enabled',
+            },
+        }), null);
+        assert.equal(promoteStoredPreferenceReceipt({
+            activeInstallationDigest,
+            sessionPreference,
+            globalLanguage,
+            storedReceipt: receipt,
+            storageReadback: {
+                scope: 'installation-local',
+                installationDigest: activeInstallationDigest,
+                preferenceRevision: 1,
+                binding,
+            },
+        }), null);
+    }
 });
 
 test('hostile top-level player requests fail closed without getter execution', () => {
@@ -419,7 +474,7 @@ test('changed language, corrupt receipt and cross-installation identity fail clo
     assert.equal(readPlayerSubtitleAutomation({ storage, options: smart }).subtitle, false);
 
     storage.setItem(PREFERENCE_REVISION_KEY, '1');
-    storage.setItem(INSTALLATION_DIGEST_KEY, 'b'.repeat(64));
+    storage.setItem(INSTALLATION_DIGEST_KEY, otherInstallationDigest);
     assert.equal(readPlayerSubtitleAutomation({ storage, options: smart }).subtitle, false);
 });
 
@@ -532,7 +587,7 @@ test('player promotion requires a stable policy, installation and receipt tuple'
             policy.STORAGE_KEY,
             JSON.stringify({ ...smart, preferUnderstoodAudio: false }),
         ),
-        (storage) => storage.values.set(INSTALLATION_DIGEST_KEY, 'b'.repeat(64)),
+        (storage) => storage.values.set(INSTALLATION_DIGEST_KEY, otherInstallationDigest),
         (storage) => storage.values.set(
             PREFERENCE_RECEIPT_KEY,
             `${storage.values.get(PREFERENCE_RECEIPT_KEY)}x`,

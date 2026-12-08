@@ -7,8 +7,13 @@ import {
 
 const digest = /^[0-9a-f]{64}$/;
 const nullDigest = '0'.repeat(64);
+const emptyDigest = 'e3b0c44298fc1c149afbf4c8996fb924' +
+  '27ae41e4649b934ca495991b7852b855';
+const periodicPlaceholder = (value) => [1, 2, 4, 8, 16, 32].some((width) =>
+  value === value.slice(0, width).repeat(value.length / width));
 const validDigest = (value) => typeof value === 'string' &&
-  value !== nullDigest && digest.test(value);
+  digest.test(value) && value !== nullDigest && value !== emptyDigest &&
+  new Set(value).size > 1 && !periodicPlaceholder(value);
 const surfaces = new Set(['first-run', 'subtitle-settings']);
 const revision = (value) => Number.isSafeInteger(value) && value > 0;
 const bindingKeys = ['sessionEnabled', 'sessionLanguage', 'globalLanguage', 'sessionSource'];

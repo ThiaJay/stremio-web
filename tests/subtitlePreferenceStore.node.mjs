@@ -4,7 +4,12 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 
 const fresh = () => import(`../src/routes/Player/intelligentSubtitles/preference-store.mjs?case=${Math.random()}`);
-const entropy = (fill = 0xab) => (length) => new Uint8Array(length).fill(fill);
+const validInstallationDigest = '3f9c27e4a1b86d0f5c3e7294b8a60d1f7e2c9a4b6d8f1035c7a92e4b6d8f5f10';
+const otherInstallationDigest = '6d81c2f09a3e57b4c1d86f2a9e35b7c4d6a810f2c9e47b3a5d61f8c2e4b9a7c2';
+const digestBytes = (value) => Uint8Array.from(
+  value.match(/../g), (byte) => Number.parseInt(byte, 16),
+);
+const entropy = (digest = validInstallationDigest) => (length) => digestBytes(digest).slice(0, length);
 
 function memoryStorage(seed = {}) {
   const values = new Map(Object.entries(seed));
@@ -22,8 +27,8 @@ const enabled = Object.freeze({ enabled: true, language: 'eng', source: 'embedde
 
 test('Foundation runtime modules retain their exact reviewed Git blob identities', async () => {
   for (const [name, expected] of [
-    ['preference-provenance.mjs', 'b3c40c8b713e297ad85efeab410485dc5f1d838f'],
-    ['preference-receipt.mjs', '11bef5a94f86df746f51720511ef09ff39e7ce9a'],
+    ['preference-provenance.mjs', '43a80c314f8619303aa5cc3ca2201bb8ffcc52da'],
+    ['preference-receipt.mjs', '904af78d4ec130b6121eb41945215ae76f5537a3'],
   ]) {
     const content = await readFile(new URL("../src/routes/Player/intelligentSubtitles/" + name, import.meta.url));
     const actual = createHash('sha1').update(`blob ${content.byteLength}\0`).update(content).digest('hex');
@@ -83,7 +88,7 @@ test('explicit first-run choice writes, reads back and promotes exact local evid
     storage, randomBytes: entropy(), sessionPreference: enabled, globalLanguage: 'ENG', surface: 'first-run',
   });
   assert.equal(promoted.kind, 'same-installation-setting');
-  assert.equal(promoted.installationDigest, 'ab'.repeat(32));
+  assert.equal(promoted.installationDigest, validInstallationDigest);
   assert.equal(promoted.preferenceRevision, 1);
   assert.equal(storage.snapshot()[PREFERENCE_REVISION_KEY], '1');
   assert.deepEqual(loadStoredPreference({ storage, sessionPreference: enabled, globalLanguage: 'eng' }), promoted);
@@ -131,7 +136,7 @@ test('load promotion requires stable exact digest and receipt readback', async (
     };
   };
   assert.equal(loadStoredPreference({
-    storage: driftingStorage(INSTALLATION_DIGEST_KEY, 'cd'.repeat(32)),
+    storage: driftingStorage(INSTALLATION_DIGEST_KEY, otherInstallationDigest),
     sessionPreference: enabled, globalLanguage: 'eng',
   }), null);
   assert.equal(loadStoredPreference({
@@ -148,13 +153,13 @@ test('settings choice reuses identity and increments the bounded revision', asyn
   const { recordExplicitLocalChoice } = await fresh();
   const storage = memoryStorage();
   const first = recordExplicitLocalChoice({
-    storage, randomBytes: entropy(0x11), sessionPreference: enabled, surface: 'first-run',
+    storage, randomBytes: entropy(otherInstallationDigest), sessionPreference: enabled, surface: 'first-run',
   });
   const second = recordExplicitLocalChoice({
     storage, randomBytes: () => { throw new Error('must reuse identity'); },
     sessionPreference: enabled, surface: 'subtitle-settings',
   });
-  assert.equal(first.installationDigest, '11'.repeat(32));
+  assert.equal(first.installationDigest, otherInstallationDigest);
   assert.equal(second.installationDigest, first.installationDigest);
   assert.equal(second.preferenceRevision, 2);
 });
@@ -175,7 +180,7 @@ test('cross-installation and altered bindings fail closed on load', async () => 
     storage, randomBytes: entropy(), sessionPreference: enabled, globalLanguage: 'eng', surface: 'first-run',
   });
   assert.equal(loadStoredPreference({ storage, sessionPreference: { ...enabled, language: 'spa' }, globalLanguage: 'eng' }), null);
-  storage.setItem(INSTALLATION_DIGEST_KEY, 'cd'.repeat(32));
+  storage.setItem(INSTALLATION_DIGEST_KEY, otherInstallationDigest);
   assert.equal(loadStoredPreference({ storage, sessionPreference: enabled, globalLanguage: 'eng' }), null);
 });
 
@@ -186,7 +191,7 @@ test('corrupt, injected and oversized receipts are rejected without replacement'
   } = await fresh();
   for (const raw of ['{', JSON.stringify({ schemaVersion: 1, scope: 'installation-local', receipt: {}, account: true }), 'x'.repeat(4097)]) {
     const seed = {
-      [INSTALLATION_DIGEST_KEY]: 'aa'.repeat(32),
+      [INSTALLATION_DIGEST_KEY]: validInstallationDigest,
       [PREFERENCE_REVISION_KEY]: '1',
       [PREFERENCE_RECEIPT_KEY]: raw,
     };
@@ -201,7 +206,7 @@ test('revision overflow fails closed without replacing stored evidence', async (
     recordExplicitLocalChoice, INSTALLATION_DIGEST_KEY,
     PREFERENCE_RECEIPT_KEY, PREFERENCE_REVISION_KEY,
   } = await fresh();
-  const installationDigest = 'aa'.repeat(32);
+  const installationDigest = validInstallationDigest;
   const receipt = {
     schemaVersion: 1,
     kind: 'explicit-local-choice',
@@ -248,7 +253,7 @@ test('unknown immediate receipt readback drift is never overwritten by rollback'
     PREFERENCE_RECEIPT_KEY, PREFERENCE_REVISION_KEY,
   } = await fresh();
   const original = {
-    [INSTALLATION_DIGEST_KEY]: 'aa'.repeat(32),
+    [INSTALLATION_DIGEST_KEY]: validInstallationDigest,
   };
   const storage = memoryStorage(original);
   const originalSet = storage.setItem;
@@ -322,7 +327,7 @@ test('late concurrent digest drift rejects promotion without overwriting the oth
   const originalGet = storage.getItem.bind(storage);
   const originalSet = storage.setItem.bind(storage);
   let digestReads = 0;
-  const concurrentDigest = 'cd'.repeat(32);
+  const concurrentDigest = otherInstallationDigest;
   storage.getItem = (key) => {
     if (key === INSTALLATION_DIGEST_KEY && ++digestReads === 7) {
       originalSet(key, concurrentDigest);
@@ -345,7 +350,7 @@ test('concurrent digest acquired before this transaction is never removed by rol
   const originalGet = storage.getItem.bind(storage);
   const originalSet = storage.setItem.bind(storage);
   let digestReads = 0;
-  const concurrentDigest = 'cd'.repeat(32);
+  const concurrentDigest = otherInstallationDigest;
   storage.getItem = (key) => {
     if (key === INSTALLATION_DIGEST_KEY && ++digestReads === 2) {
       originalSet(key, concurrentDigest);
@@ -510,7 +515,7 @@ test('corrupt pre-marker evidence remains unchanged on a fresh explicit choice',
     recordExplicitLocalChoice, INSTALLATION_DIGEST_KEY, PREFERENCE_RECEIPT_KEY,
   } = await fresh();
   const seed = {
-    [INSTALLATION_DIGEST_KEY]: 'aa'.repeat(32),
+    [INSTALLATION_DIGEST_KEY]: validInstallationDigest,
     [PREFERENCE_RECEIPT_KEY]: '{',
   };
   const storage = memoryStorage(seed);
