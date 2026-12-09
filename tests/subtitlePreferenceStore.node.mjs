@@ -27,8 +27,8 @@ const enabled = Object.freeze({ enabled: true, language: 'eng', source: 'embedde
 
 test('Foundation runtime modules retain their exact reviewed Git blob identities', async () => {
   for (const [name, expected] of [
-    ['preference-provenance.mjs', '0bb726afb32c1955a44ed0de874e4a0f98ba87c4'],
-    ['preference-receipt.mjs', 'b7911cba3e36a9928acd855b14f99ca2e29e9491'],
+    ['preference-provenance.mjs', 'd605b82fc8f7040a913d0939213693d02a369a65'],
+    ['preference-receipt.mjs', 'b31babb0b136df504f6fa913f975a7bca30e8103'],
   ]) {
     const content = await readFile(new URL("../src/routes/Player/intelligentSubtitles/" + name, import.meta.url));
     const actual = createHash('sha1').update(`blob ${content.byteLength}\0`).update(content).digest('hex');
@@ -706,4 +706,58 @@ test('Foundation digest validation ignores post-load placeholder primitive repla
   assert.equal(verified, false);
   assert.equal(choiceRequired, true);
   assert.equal(issued, null);
+});
+
+test('Foundation membership decisions ignore post-load Set replacement', async () => {
+  const provenance = await import(
+    `../src/routes/Player/intelligentSubtitles/preference-provenance.mjs?membership=${Math.random()}`
+  );
+  const receipt = await import(
+    `../src/routes/Player/intelligentSubtitles/preference-receipt.mjs?membership=${Math.random()}`
+  );
+  const sessionPreference = { enabled: true, language: 'eng' };
+  const globalLanguage = 'eng';
+  const binding = provenance.preferenceBinding({ sessionPreference, globalLanguage });
+  const forgedKind = {
+    schemaVersion: 1,
+    kind: 'forged-kind',
+    installationDigest: validInstallationDigest,
+    preferenceRevision: 1,
+    binding,
+  };
+  const originalHas = Set.prototype.has;
+  Set.prototype.has = function (value) {
+    if (value === 'forged-kind' || value === 'forged-surface') return true;
+    return Reflect.apply(originalHas, this, [value]);
+  };
+  try {
+    assert.equal(provenance.verifySubtitlePreferenceProvenance({
+      activeInstallationDigest: validInstallationDigest,
+      preferenceRevision: 1,
+      sessionPreference,
+      globalLanguage,
+      preferenceProvenance: forgedKind,
+    }), false);
+    assert.equal(provenance.needsSubtitlePreferenceChoice({
+      activeInstallationDigest: validInstallationDigest,
+      preferenceRevision: 1,
+      sessionPreference,
+      globalLanguage,
+      preferenceProvenance: forgedKind,
+    }), true);
+    assert.equal(receipt.issueExplicitLocalChoiceReceipt({
+      activeInstallationDigest: validInstallationDigest,
+      preferenceRevision: 1,
+      sessionPreference,
+      globalLanguage,
+      localChoiceEvent: {
+        installationDigest: validInstallationDigest,
+        preferenceRevision: 1,
+        surface: 'forged-surface',
+        choice: 'enabled',
+      },
+    }), null);
+  } finally {
+    Set.prototype.has = originalHas;
+  }
 });
