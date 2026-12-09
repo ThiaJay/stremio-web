@@ -37,7 +37,8 @@ const validDigest = (value) => {
   }
   return distinct && value !== emptyDigest && !periodicPlaceholder(value);
 };
-const surfaces = new Set(['first-run', 'subtitle-settings']);
+const validSurface = (value) =>
+  value === 'first-run' || value === 'subtitle-settings';
 // Receipt issuance and promotion are authority boundaries too. Capture the
 // reflection/freeze primitives once so later same-realm replacement cannot
 // forge the returned receipt or redefine which stored keys were inspected.
@@ -84,7 +85,7 @@ export function issueExplicitLocalChoiceReceipt(input = {}) {
   if (!preference || !choiceEvent) return null;
   if (choiceEvent.installationDigest !== activeInstallationDigest ||
       choiceEvent.preferenceRevision !== preferenceRevision ||
-      !surfaces.has(choiceEvent.surface) || choiceEvent.choice !== 'enabled' ||
+      !validSurface(choiceEvent.surface) || choiceEvent.choice !== 'enabled' ||
       preference.enabled !== true) return null;
   return freezeReceipt({
     schemaVersion: 1,
