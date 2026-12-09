@@ -27,8 +27,8 @@ const enabled = Object.freeze({ enabled: true, language: 'eng', source: 'embedde
 
 test('Foundation runtime modules retain their exact reviewed Git blob identities', async () => {
   for (const [name, expected] of [
-    ['preference-provenance.mjs', '43a80c314f8619303aa5cc3ca2201bb8ffcc52da'],
-    ['preference-receipt.mjs', '904af78d4ec130b6121eb41945215ae76f5537a3'],
+    ['preference-provenance.mjs', 'ed973237a2f0c620335953c70cd44c1e5bfcd5c6'],
+    ['preference-receipt.mjs', '617c80f646314c9d14353a13008049d5dc96b273'],
   ]) {
     const content = await readFile(new URL("../src/routes/Player/intelligentSubtitles/" + name, import.meta.url));
     const actual = createHash('sha1').update(`blob ${content.byteLength}\0`).update(content).digest('hex');
@@ -634,4 +634,76 @@ test('Foundation reflection boundary remains pinned after module evaluation', as
   assert.deepEqual(snapshot, { enabled: true });
   assert.equal(Object.isFrozen(snapshot), true);
   assert.equal(replacementCalls, 0);
+});
+
+
+test('Foundation digest validation ignores post-load placeholder primitive replacement', async () => {
+  const provenance = await import(
+    `../src/routes/Player/intelligentSubtitles/preference-provenance.mjs?digest=${Math.random()}`
+  );
+  const receipt = await import(
+    `../src/routes/Player/intelligentSubtitles/preference-receipt.mjs?digest=${Math.random()}`
+  );
+  const placeholder = 'f'.repeat(64);
+  const sessionPreference = { enabled: true, language: 'eng' };
+  const globalLanguage = 'eng';
+  const binding = provenance.preferenceBinding({ sessionPreference, globalLanguage });
+  const preferenceProvenance = {
+    schemaVersion: 1,
+    kind: 'same-installation-setting',
+    installationDigest: placeholder,
+    preferenceRevision: 1,
+    binding,
+  };
+  const OriginalSet = globalThis.Set;
+  const sizeGetter = Object.getOwnPropertyDescriptor(OriginalSet.prototype, 'size').get;
+  const stringSets = new WeakSet();
+  const originalRepeat = String.prototype.repeat;
+  let verified;
+  let choiceRequired;
+  let issued;
+  try {
+    globalThis.Set = class extends OriginalSet {
+      constructor(iterable) {
+        super(iterable);
+        if (typeof iterable === 'string') stringSets.add(this);
+      }
+      get size() {
+        return stringSets.has(this) ? 2 : sizeGetter.call(this);
+      }
+    };
+    String.prototype.repeat = () => 'different';
+    verified = provenance.verifySubtitlePreferenceProvenance({
+      activeInstallationDigest: placeholder,
+      preferenceRevision: 1,
+      sessionPreference,
+      globalLanguage,
+      preferenceProvenance,
+    });
+    choiceRequired = provenance.needsSubtitlePreferenceChoice({
+      activeInstallationDigest: placeholder,
+      preferenceRevision: 1,
+      sessionPreference,
+      globalLanguage,
+      preferenceProvenance,
+    });
+    issued = receipt.issueExplicitLocalChoiceReceipt({
+      activeInstallationDigest: placeholder,
+      preferenceRevision: 1,
+      sessionPreference,
+      globalLanguage,
+      localChoiceEvent: {
+        installationDigest: placeholder,
+        preferenceRevision: 1,
+        surface: 'subtitle-settings',
+        choice: 'enabled',
+      },
+    });
+  } finally {
+    globalThis.Set = OriginalSet;
+    String.prototype.repeat = originalRepeat;
+  }
+  assert.equal(verified, false);
+  assert.equal(choiceRequired, true);
+  assert.equal(issued, null);
 });

@@ -1,15 +1,32 @@
 // A side-by-side Stremio Enhanced installation cannot assume it inherited
 // another application's private subtitle preference. This pure guard performs
 // no reads, writes or player actions.
-const digest = /^[0-9a-f]{64}$/;
-const nullDigest = '0'.repeat(64);
 const emptyDigest = 'e3b0c44298fc1c149afbf4c8996fb924' +
   '27ae41e4649b934ca495991b7852b855';
-const periodicPlaceholder = (value) => [1, 2, 4, 8, 16, 32].some((width) =>
-  value === value.slice(0, width).repeat(value.length / width));
-const validDigest = (value) => typeof value === 'string' &&
-  digest.test(value) && value !== nullDigest && value !== emptyDigest &&
-  new Set(value).size > 1 && !periodicPlaceholder(value);
+const periodicPlaceholder = (value) => {
+  for (let width = 1; width <= 32; width *= 2) {
+    let periodic = true;
+    for (let index = width; index < value.length; index += 1) {
+      if (value[index] !== value[index % width]) {
+        periodic = false;
+        break;
+      }
+    }
+    if (periodic) return true;
+  }
+  return false;
+};
+const validDigest = (value) => {
+  if (typeof value !== 'string' || value.length !== 64) return false;
+  let distinct = false;
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value[index];
+    if (!((character >= '0' && character <= '9') ||
+        (character >= 'a' && character <= 'f'))) return false;
+    if (character !== value[0]) distinct = true;
+  }
+  return distinct && value !== emptyDigest && !periodicPlaceholder(value);
+};
 const kinds = new Set(['same-installation-setting', 'explicit-local-choice']);
 const surfaces = new Set(['first-run', 'subtitle-settings']);
 const own = (value, key) => hasOwnIntrinsic(value || {}, key);

@@ -5,16 +5,40 @@ import {
   verifySubtitlePreferenceProvenance,
 } from './preference-provenance.mjs';
 
-const digest = /^[0-9a-f]{64}$/;
-const nullDigest = '0'.repeat(64);
 const emptyDigest = 'e3b0c44298fc1c149afbf4c8996fb924' +
   '27ae41e4649b934ca495991b7852b855';
-const periodicPlaceholder = (value) => [1, 2, 4, 8, 16, 32].some((width) =>
-  value === value.slice(0, width).repeat(value.length / width));
-const validDigest = (value) => typeof value === 'string' &&
-  digest.test(value) && value !== nullDigest && value !== emptyDigest &&
-  new Set(value).size > 1 && !periodicPlaceholder(value);
+const periodicPlaceholder = (value) => {
+  for (let width = 1; width <= 32; width *= 2) {
+    let periodic = true;
+    for (let index = width; index < value.length; index += 1) {
+      if (value[index] !== value[index % width]) {
+        periodic = false;
+        break;
+      }
+    }
+    if (periodic) return true;
+  }
+  return false;
+};
+const validDigest = (value) => {
+  if (typeof value !== 'string' || value.length !== 64) return false;
+  let distinct = false;
+  for (let index = 0; index < value.length; index += 1) {
+    const character = value[index];
+    if (!((character >= '0' && character <= '9') ||
+        (character >= 'a' && character <= 'f'))) return false;
+    if (character !== value[0]) distinct = true;
+  }
+  return distinct && value !== emptyDigest && !periodicPlaceholder(value);
+};
 const surfaces = new Set(['first-run', 'subtitle-settings']);
+// Receipt issuance and promotion are authority boundaries too. Capture the
+// reflection/freeze primitives once so later same-realm replacement cannot
+// forge the returned receipt or redefine which stored keys were inspected.
+const freezeIntrinsic = Object.freeze.bind(Object);
+const getOwnPropertyDescriptorsIntrinsic =
+  Object.getOwnPropertyDescriptors.bind(Object);
+const ownKeysIntrinsic = Reflect.ownKeys.bind(Reflect);
 const revision = (value) => Number.isSafeInteger(value) && value > 0;
 const bindingKeys = ['sessionEnabled', 'sessionLanguage', 'globalLanguage', 'sessionSource'];
 const issueRequestKeys = [
@@ -30,9 +54,9 @@ const sameBinding = (left, right) => {
   const rightRecord = dataRecord(right, bindingKeys);
   return leftRecord && rightRecord && bindingKeys.every((key) => leftRecord[key] === rightRecord[key]);
 };
-const freezeReceipt = (receipt) => Object.freeze({
+const freezeReceipt = (receipt) => freezeIntrinsic({
   ...receipt,
-  binding: Object.freeze({ ...receipt.binding }),
+  binding: freezeIntrinsic({ ...receipt.binding }),
 });
 
 // The caller must invoke this only from the real local control event. This
@@ -80,7 +104,7 @@ export function promoteStoredPreferenceReceipt(input = {}) {
   let storedOwnKeys = [];
   try {
     storedOwnKeys = storedReceipt && typeof storedReceipt === 'object'
-      ? Reflect.ownKeys(Object.getOwnPropertyDescriptors(storedReceipt))
+      ? ownKeysIntrinsic(getOwnPropertyDescriptorsIntrinsic(storedReceipt))
         .filter((key) => typeof key === 'string')
       : [];
   } catch {
@@ -113,3 +137,4 @@ export function promoteStoredPreferenceReceipt(input = {}) {
     binding: stored.binding,
   });
 }
+
