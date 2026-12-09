@@ -8,26 +8,32 @@ import {
 const emptyDigest = 'e3b0c44298fc1c149afbf4c8996fb924' +
   '27ae41e4649b934ca495991b7852b855';
 const periodicPlaceholder = (value) => {
-  for (let width = 1; width <= 32; width *= 2) {
+  let width = 1;
+  while (width <= 32) {
     let periodic = true;
-    for (let index = width; index < value.length; index += 1) {
+    let index = width;
+    while (index < value.length) {
       if (value[index] !== value[index % width]) {
         periodic = false;
         break;
       }
+      index += 1;
     }
     if (periodic) return true;
+    width *= 2;
   }
   return false;
 };
 const validDigest = (value) => {
   if (typeof value !== 'string' || value.length !== 64) return false;
   let distinct = false;
-  for (let index = 0; index < value.length; index += 1) {
+  let index = 0;
+  while (index < value.length) {
     const character = value[index];
     if (!((character >= '0' && character <= '9') ||
         (character >= 'a' && character <= 'f'))) return false;
     if (character !== value[0]) distinct = true;
+    index += 1;
   }
   return distinct && value !== emptyDigest && !periodicPlaceholder(value);
 };
