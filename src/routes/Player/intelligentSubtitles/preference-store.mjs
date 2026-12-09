@@ -13,7 +13,7 @@ export const PREFERENCE_REVISION_KEY = 'stremio-enhanced.subtitle-provenance.rev
 
 const DIGEST = /^[0-9a-f]{64}$/;
 const MAX_RECEIPT_BYTES = 4096;
-const SURFACES = new Set(['first-run', 'subtitle-settings']);
+const validSurface = (value) => value === 'first-run' || value === 'subtitle-settings';
 const ENVELOPE_KEYS = ['schemaVersion', 'scope', 'receipt'];
 const RECEIPT_KEYS = [
     'schemaVersion', 'kind', 'installationDigest', 'preferenceRevision',
@@ -194,7 +194,7 @@ export function recordExplicitLocalChoice(input = {}) {
     if (!request) return null;
     const { storage, randomBytes, sessionPreference, globalLanguage, surface } = request;
     const preference = subtitlePreferenceSnapshot(sessionPreference);
-    if (!hasStorage(storage) || !SURFACES.has(surface) || !preference ||
+    if (!hasStorage(storage) || !validSurface(surface) || !preference ||
             preference.enabled !== true) return null;
     const digestBefore = safeGet(storage, INSTALLATION_DIGEST_KEY);
     const revisionBefore = safeGet(storage, PREFERENCE_REVISION_KEY);
