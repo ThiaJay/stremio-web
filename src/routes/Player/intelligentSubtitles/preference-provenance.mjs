@@ -33,8 +33,10 @@ const validDigest = (value) => {
   }
   return distinct && value !== emptyDigest && !periodicPlaceholder(value);
 };
-const kinds = new Set(['same-installation-setting', 'explicit-local-choice']);
-const surfaces = new Set(['first-run', 'subtitle-settings']);
+const validKind = (value) =>
+  value === 'same-installation-setting' || value === 'explicit-local-choice';
+const validSurface = (value) =>
+  value === 'first-run' || value === 'subtitle-settings';
 const own = (value, key) => hasOwnIntrinsic(value || {}, key);
 // Capture the platform primitive once. Later same-realm replacement must not
 // become an authority-bearing clone implementation during verification.
@@ -185,7 +187,7 @@ export function verifySubtitlePreferenceProvenance(input = {}) {
   if (expected.sessionEnabled !== true) return false;
   const evidence = dataRecord(preferenceProvenance, evidenceKeys);
   if (!evidence) return false;
-  if (evidence.schemaVersion !== 1 || !kinds.has(evidence.kind)) return false;
+  if (evidence.schemaVersion !== 1 || !validKind(evidence.kind)) return false;
   const requiredEvidenceKeys = evidence.kind === 'explicit-local-choice'
     ? ['schemaVersion', 'kind', 'installationDigest', 'preferenceRevision', 'surface', 'choice', 'binding']
     : ['schemaVersion', 'kind', 'installationDigest', 'preferenceRevision', 'binding'];
@@ -197,7 +199,7 @@ export function verifySubtitlePreferenceProvenance(input = {}) {
       evidence.preferenceRevision !== preferenceRevision) return false;
   if (!sameBinding(evidence.binding, expected)) return false;
   if (evidence.kind === 'explicit-local-choice') {
-    if (!surfaces.has(evidence.surface) || evidence.choice !== 'enabled') return false;
+    if (!validSurface(evidence.surface) || evidence.choice !== 'enabled') return false;
   } else if (own(evidence, 'surface') || own(evidence, 'choice')) {
     return false;
   }
