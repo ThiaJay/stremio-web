@@ -761,3 +761,24 @@ test('Foundation membership decisions ignore post-load Set replacement', async (
     Set.prototype.has = originalHas;
   }
 });
+
+test('installation store accepts a genuine choice despite post-load Set replacement', async () => {
+  const { recordExplicitLocalChoice } = await fresh();
+  const storage = memoryStorage();
+  const originalHas = Set.prototype.has;
+  Set.prototype.has = function (value) {
+    if (value === 'first-run') return false;
+    return Reflect.apply(originalHas, this, [value]);
+  };
+  try {
+    assert.ok(recordExplicitLocalChoice({
+      storage,
+      randomBytes: entropy(),
+      sessionPreference: enabled,
+      globalLanguage: 'eng',
+      surface: 'first-run',
+    }));
+  } finally {
+    Set.prototype.has = originalHas;
+  }
+});
