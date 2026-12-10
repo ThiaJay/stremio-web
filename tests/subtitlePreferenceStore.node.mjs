@@ -465,6 +465,43 @@ test('late concurrent receipt drift rejects promotion without restoring stale ev
   assert.equal(storage.snapshot()[PREFERENCE_RECEIPT_KEY], concurrentReceipt);
 });
 
+test('post-import Map replacement cannot disguise concurrent receipt drift during rollback', async () => {
+  const module = await fresh();
+  const {
+    recordExplicitLocalChoice, PREFERENCE_RECEIPT_KEY,
+  } = module;
+  const storage = memoryStorage();
+  const originalGet = storage.getItem.bind(storage);
+  const originalSet = storage.setItem.bind(storage);
+  let receiptReads = 0;
+  const concurrentReceipt = '{"concurrent":"map-replacement"}';
+  storage.getItem = (key) => {
+    if (key === PREFERENCE_RECEIPT_KEY && ++receiptReads === 3) {
+      originalSet(key, concurrentReceipt);
+    }
+    return originalGet(key);
+  };
+
+  const NativeMap = globalThis.Map;
+  globalThis.Map = class ForgedMap extends NativeMap {
+    get(key) {
+      return key === PREFERENCE_RECEIPT_KEY ? concurrentReceipt : super.get(key);
+    }
+    has(key) {
+      return key === PREFERENCE_RECEIPT_KEY ? true : super.has(key);
+    }
+  };
+  try {
+    assert.equal(recordExplicitLocalChoice({
+      storage, randomBytes: entropy(), sessionPreference: enabled,
+      globalLanguage: 'eng', surface: 'subtitle-settings',
+    }), null);
+  } finally {
+    globalThis.Map = NativeMap;
+  }
+  assert.equal(storage.snapshot()[PREFERENCE_RECEIPT_KEY], concurrentReceipt);
+});
+
 test('late concurrent revision drift rejects promotion without restoring stale generation', async () => {
   const { recordExplicitLocalChoice, PREFERENCE_REVISION_KEY } = await fresh();
   const storage = memoryStorage();

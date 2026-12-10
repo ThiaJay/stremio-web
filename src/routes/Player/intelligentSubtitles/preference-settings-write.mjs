@@ -16,6 +16,12 @@ const EVENT_KEYS = ['surface', 'control', 'value'];
 const REQUEST_KEYS = [
     'storage', 'randomBytes', 'currentOptions', 'nextOptions', 'localChoiceEvent',
 ];
+const MapConstructor = Map;
+const mapGetIntrinsic = Function.prototype.call.bind(Map.prototype.get);
+const mapHasIntrinsic = Function.prototype.call.bind(Map.prototype.has);
+const mapFrom = (entries) => new MapConstructor(entries);
+const mapGet = (map, key) => mapGetIntrinsic(map, key);
+const mapHas = (map, key) => mapHasIntrinsic(map, key);
 const MODES = new Set(['smart', 'off', 'on', 'stremio']);
 const CONTROLS = Object.freeze({
     'automatic-mode': 'mode',
@@ -141,11 +147,12 @@ const parseStoredOptions = (raw) => {
 // must be preserved rather than replaced with a stale snapshot.
 const restore = (storage, snapshots, transactionWrites = []) => {
     try {
-        const originals = new Map(snapshots);
-        const written = new Map(transactionWrites);
+        const originals = mapFrom(snapshots);
+        const written = mapFrom(transactionWrites);
         const current = snapshots.map(([key]) => [key, safeGet(storage, key)]);
         if (current.some(([, raw]) => raw === undefined) || current.some(([key, raw]) =>
-            raw !== originals.get(key) && (!written.has(key) || raw !== written.get(key)))) return false;
+            raw !== mapGet(originals, key) &&
+                (!mapHas(written, key) || raw !== mapGet(written, key)))) return false;
         for (const [key, raw] of snapshots) {
             if (raw === null) storage.removeItem(key);
             else storage.setItem(key, raw);
@@ -194,7 +201,7 @@ export function commitSubtitleSettingsChoice(input = {}) {
     const fail = (writes = policyWrite) => rejected(restore(storage, snapshots, writes));
     const readTuple = () => keys.map((key) => [key, safeGet(storage, key)]);
     const tupleMatches = (tuple, expected) => tuple.every(([key, raw]) =>
-        raw !== undefined && expected.has(key) && raw === expected.get(key));
+        raw !== undefined && mapHas(expected, key) && raw === mapGet(expected, key));
     const priorProvenance = current.mode === 'smart' || current.mode === 'on' ?
         loadStoredPreference({
             storage,
@@ -205,7 +212,7 @@ export function commitSubtitleSettingsChoice(input = {}) {
             globalLanguage: null,
         })
         : null;
-    const snapshotTuple = new Map(snapshots);
+    const snapshotTuple = mapFrom(snapshots);
     if (!tupleMatches(readTuple(), snapshotTuple)) return rejected();
 
     try {
@@ -226,7 +233,7 @@ export function commitSubtitleSettingsChoice(input = {}) {
         ];
         try {
             storage.removeItem(PREFERENCE_RECEIPT_KEY);
-            const receiptRemoved = new Map([
+            const receiptRemoved = mapFrom([
                 [policy.STORAGE_KEY, policyRaw],
                 [INSTALLATION_DIGEST_KEY, snapshots[1][1]],
                 [PREFERENCE_RECEIPT_KEY, null],
@@ -242,7 +249,7 @@ export function commitSubtitleSettingsChoice(input = {}) {
         } catch {
             return fail(transactionWrites);
         }
-        const expected = new Map([
+        const expected = mapFrom([
             [policy.STORAGE_KEY, policyRaw],
             [INSTALLATION_DIGEST_KEY, snapshots[1][1]],
             [PREFERENCE_RECEIPT_KEY, null],
@@ -258,7 +265,7 @@ export function commitSubtitleSettingsChoice(input = {}) {
     // automatic feature on. It may refresh an already verified local choice,
     // but only the automatic-mode control can originate that choice.
     if (event.control !== 'automatic-mode' && !priorProvenance) {
-        const expected = new Map([
+        const expected = mapFrom([
             [policy.STORAGE_KEY, policyRaw],
             [INSTALLATION_DIGEST_KEY, snapshots[1][1]],
             [PREFERENCE_RECEIPT_KEY, snapshots[2][1]],
@@ -299,7 +306,7 @@ export function commitSubtitleSettingsChoice(input = {}) {
         [PREFERENCE_RECEIPT_KEY, receiptRaw],
         [PREFERENCE_REVISION_KEY, String(provenance.preferenceRevision)],
     ];
-    const expected = new Map(transactionWrites);
+    const expected = mapFrom(transactionWrites);
     if (!tupleMatches(readTuple(), expected)) return fail(transactionWrites);
     const reloaded = loadStoredPreference({
         storage,

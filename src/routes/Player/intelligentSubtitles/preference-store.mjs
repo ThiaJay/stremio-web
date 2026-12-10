@@ -19,6 +19,12 @@ const RECEIPT_KEYS = [
     'schemaVersion', 'kind', 'installationDigest', 'preferenceRevision',
     'surface', 'choice', 'binding',
 ];
+const MapConstructor = Map;
+const mapGetIntrinsic = Function.prototype.call.bind(Map.prototype.get);
+const mapHasIntrinsic = Function.prototype.call.bind(Map.prototype.has);
+const mapFrom = (entries) => new MapConstructor(entries);
+const mapGet = (map, key) => mapGetIntrinsic(map, key);
+const mapHas = (map, key) => mapHasIntrinsic(map, key);
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value || {}, key);
 const snapshotRequest = (value, allowedKeys, requiredKeys) => {
     try {
@@ -73,11 +79,12 @@ const bytesToDigest = (bytes) => {
 // and must never be overwritten by rollback.
 const restore = (storage, snapshots, transactionWrites = []) => {
     try {
-        const originals = new Map(snapshots);
-        const written = new Map(transactionWrites);
+        const originals = mapFrom(snapshots);
+        const written = mapFrom(transactionWrites);
         const current = snapshots.map(([key]) => [key, safeGet(storage, key)]);
         if (current.some(([, raw]) => raw === undefined) || current.some(([key, raw]) =>
-            raw !== originals.get(key) && (!written.has(key) || raw !== written.get(key)))) return false;
+            raw !== mapGet(originals, key) &&
+                (!mapHas(written, key) || raw !== mapGet(written, key)))) return false;
         for (const [key, raw] of snapshots) {
             if (raw === null) storage.removeItem(key);
             else storage.setItem(key, raw);
