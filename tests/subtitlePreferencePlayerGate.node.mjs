@@ -620,6 +620,28 @@ test('explicit Off may disable subtitles but cannot drive audio automation', () 
     });
 });
 
+test('post-import JSON parser replacement cannot forge an Off policy decision', () => {
+    const off = { ...smart, mode: 'off' };
+    const storage = new MemoryStorage([
+        [policy.STORAGE_KEY, JSON.stringify(smart)],
+    ]);
+    const denied = {
+        subtitle: false,
+        audio: false,
+        reason: 'installation_preference_unverified',
+        provenance: null,
+    };
+
+    assert.deepEqual(readPlayerSubtitleAutomation({ storage, options: off }), denied);
+    const originalParse = JSON.parse;
+    try {
+        JSON.parse = () => off;
+        assert.deepEqual(readPlayerSubtitleAutomation({ storage, options: off }), denied);
+    } finally {
+        JSON.parse = originalParse;
+    }
+});
+
 test('original Stremio mode inherits subtitle handling and blocks enhanced audio', () => {
     const storage = new MemoryStorage();
     const options = { ...smart, mode: 'stremio' };
