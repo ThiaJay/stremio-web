@@ -27,6 +27,7 @@ const POLICY_FIELDS = Object.freeze([
     'forcedTranslationsForUnderstoodAudio',
 ]);
 const REQUEST_FIELDS = Object.freeze(['storage', 'options']);
+const parseJson = JSON.parse;
 
 const snapshotRequest = (candidate) => {
     try {
@@ -145,7 +146,7 @@ const readPlayerStoredTuple = (storage) => {
     }
     try {
         if (policyRaw !== null) {
-            const parsed = JSON.parse(policyRaw);
+            const parsed = parseJson(policyRaw);
             const candidate = snapshotExactPolicy(parsed);
             if (!candidate) return null;
             const normalized = policy.normalise(candidate);
