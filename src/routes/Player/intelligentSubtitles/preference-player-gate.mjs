@@ -6,8 +6,45 @@ import {
     loadStoredPreference,
 } from './preference-store.mjs';
 
-export const PLAYER_STORAGE_KEYS = Object.freeze([
-    policy.STORAGE_KEY,
+// This is an authority boundary. Capture every platform primitive used to
+// inspect, copy, compare and freeze records once, before another same-realm
+// script can replace those primitives and redefine the stored preference.
+const arrayIsArrayIntrinsic = Array.isArray.bind(Array);
+const arrayFromIntrinsic = Array.from.bind(Array);
+const arrayPrototype = Array.prototype;
+const arrayEveryMethod = Array.prototype.every;
+const arrayIncludesMethod = Array.prototype.includes;
+const arrayMapMethod = Array.prototype.map;
+const arrayPushMethod = Array.prototype.push;
+const arraySomeMethod = Array.prototype.some;
+const freezeIntrinsic = Object.freeze.bind(Object);
+const fromEntriesIntrinsic = Object.fromEntries.bind(Object);
+const getOwnPropertyDescriptorsIntrinsic =
+    Object.getOwnPropertyDescriptors.bind(Object);
+const getOwnPropertyNamesIntrinsic = Object.getOwnPropertyNames.bind(Object);
+const getOwnPropertySymbolsIntrinsic = Object.getOwnPropertySymbols.bind(Object);
+const getPrototypeOfIntrinsic = Object.getPrototypeOf.bind(Object);
+const hasOwnIntrinsic = Object.hasOwn.bind(Object);
+const isSafeIntegerIntrinsic = Number.isSafeInteger.bind(Number);
+const plainObjectPrototype = Object.prototype;
+const reflectApplyIntrinsic = Reflect.apply.bind(Reflect);
+const ownKeysIntrinsic = Reflect.ownKeys.bind(Reflect);
+const stringIntrinsic = String;
+const arrayEveryIntrinsic = (values, predicate) =>
+    reflectApplyIntrinsic(arrayEveryMethod, values, [predicate]);
+const arrayIncludesIntrinsic = (values, item) =>
+    reflectApplyIntrinsic(arrayIncludesMethod, values, [item]);
+const arrayMapIntrinsic = (values, mapper) =>
+    reflectApplyIntrinsic(arrayMapMethod, values, [mapper]);
+const arrayPushIntrinsic = (values, item) =>
+    reflectApplyIntrinsic(arrayPushMethod, values, [item]);
+const arraySomeIntrinsic = (values, predicate) =>
+    reflectApplyIntrinsic(arraySomeMethod, values, [predicate]);
+const policyNormalise = policy.normalise.bind(policy);
+const policyStorageKey = policy.STORAGE_KEY;
+
+export const PLAYER_STORAGE_KEYS = freezeIntrinsic([
+    policyStorageKey,
     INSTALLATION_DIGEST_KEY,
     PREFERENCE_RECEIPT_KEY,
     PREFERENCE_REVISION_KEY,
@@ -15,7 +52,7 @@ export const PLAYER_STORAGE_KEYS = Object.freeze([
 
 export const PLAYER_PREFERENCE_EVENT = 'stremio-enhanced:subtitle-preference-stored-v1';
 
-const POLICY_FIELDS = Object.freeze([
+const POLICY_FIELDS = freezeIntrinsic([
     'mode',
     'understoodLanguages',
     'subtitleLanguages',
@@ -26,31 +63,33 @@ const POLICY_FIELDS = Object.freeze([
     'allowForcedOnly',
     'forcedTranslationsForUnderstoodAudio',
 ]);
-const REQUEST_FIELDS = Object.freeze(['storage', 'options']);
+const REQUEST_FIELDS = freezeIntrinsic(['storage', 'options']);
 const parseJson = JSON.parse;
 
 const snapshotRequest = (candidate) => {
     try {
-        if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return null;
-        const prototype = Object.getPrototypeOf(candidate);
-        if (prototype !== Object.prototype && prototype !== null) return null;
-        const descriptors = Object.getOwnPropertyDescriptors(candidate);
-        const keys = Reflect.ownKeys(descriptors);
+        if (!candidate || typeof candidate !== 'object' || arrayIsArrayIntrinsic(candidate)) return null;
+        const prototype = getPrototypeOfIntrinsic(candidate);
+        if (prototype !== plainObjectPrototype && prototype !== null) return null;
+        const descriptors = getOwnPropertyDescriptorsIntrinsic(candidate);
+        const keys = ownKeysIntrinsic(descriptors);
         if (keys.length !== REQUEST_FIELDS.length ||
-                REQUEST_FIELDS.some((field) => !keys.includes(field)) ||
-                keys.some((key) => typeof key !== 'string' || !REQUEST_FIELDS.includes(key) ||
+                arraySomeIntrinsic(REQUEST_FIELDS, (field) => !arrayIncludesIntrinsic(keys, field)) ||
+                arraySomeIntrinsic(keys, (key) => typeof key !== 'string' ||
+                    !arrayIncludesIntrinsic(REQUEST_FIELDS, key) ||
                     descriptors[key].enumerable !== true ||
-                    !Object.prototype.hasOwnProperty.call(descriptors[key], 'value'))) return null;
-        return Object.freeze(Object.fromEntries(
-            REQUEST_FIELDS.map((field) => [field, descriptors[field].value]),
+                    !hasOwnIntrinsic(descriptors[key], 'value'))) return null;
+        return freezeIntrinsic(fromEntriesIntrinsic(
+            arrayMapIntrinsic(REQUEST_FIELDS, (field) => [field, descriptors[field].value]),
         ));
     } catch {
         return null;
     }
 };
 
-const sameList = (left, right) => Array.isArray(left) && Array.isArray(right) &&
-    left.length === right.length && left.every((value, index) => value === right[index]);
+const sameList = (left, right) => arrayIsArrayIntrinsic(left) && arrayIsArrayIntrinsic(right) &&
+    left.length === right.length &&
+    arrayEveryIntrinsic(left, (value, index) => value === right[index]);
 
 const samePolicy = (left, right) => left && right &&
     left.mode === right.mode &&
@@ -65,25 +104,28 @@ const samePolicy = (left, right) => left && right &&
 
 const snapshotExactList = (candidate) => {
     try {
-        if (!Array.isArray(candidate) || Object.getPrototypeOf(candidate) !== Array.prototype ||
-                Object.getOwnPropertySymbols(candidate).length !== 0) return false;
-        const descriptors = Object.getOwnPropertyDescriptors(candidate);
+        if (!arrayIsArrayIntrinsic(candidate) || getPrototypeOfIntrinsic(candidate) !== arrayPrototype ||
+                getOwnPropertySymbolsIntrinsic(candidate).length !== 0) return false;
+        const descriptors = getOwnPropertyDescriptorsIntrinsic(candidate);
         const length = descriptors.length;
-        if (!length || !Object.prototype.hasOwnProperty.call(length, 'value') ||
-                !Number.isSafeInteger(length.value) || length.value < 1 || length.value > 8) return null;
-        const names = Object.getOwnPropertyNames(candidate);
-        const expectedNames = ['length', ...Array.from({ length: length.value }, (_, index) => String(index))];
+        if (!length || !hasOwnIntrinsic(length, 'value') ||
+                !isSafeIntegerIntrinsic(length.value) || length.value < 1 || length.value > 8) return null;
+        const names = getOwnPropertyNamesIntrinsic(candidate);
+        const expectedNames = ['length', ...arrayFromIntrinsic(
+            { length: length.value }, (_, index) => stringIntrinsic(index),
+        )];
         if (names.length !== expectedNames.length ||
-                !expectedNames.every((name) => names.includes(name))) return null;
+                !arrayEveryIntrinsic(expectedNames,
+                    (name) => arrayIncludesIntrinsic(names, name))) return null;
         const values = [];
         for (let index = 0; index < length.value; index += 1) {
-            const descriptor = descriptors[String(index)];
+            const descriptor = descriptors[stringIntrinsic(index)];
             if (!descriptor || descriptor.enumerable !== true ||
-                    !Object.prototype.hasOwnProperty.call(descriptor, 'value') ||
+                    !hasOwnIntrinsic(descriptor, 'value') ||
                     typeof descriptor.value !== 'string') return null;
-            values.push(descriptor.value);
+            arrayPushIntrinsic(values, descriptor.value);
         }
-        return Object.freeze(values);
+        return freezeIntrinsic(values);
     } catch {
         return null;
     }
@@ -91,26 +133,30 @@ const snapshotExactList = (candidate) => {
 
 const snapshotExactPolicy = (candidate) => {
     try {
-        if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate) ||
-                Object.getPrototypeOf(candidate) !== Object.prototype ||
-                Object.getOwnPropertySymbols(candidate).length !== 0) return null;
-        const names = Object.getOwnPropertyNames(candidate);
+        if (!candidate || typeof candidate !== 'object' || arrayIsArrayIntrinsic(candidate) ||
+                getPrototypeOfIntrinsic(candidate) !== plainObjectPrototype ||
+                getOwnPropertySymbolsIntrinsic(candidate).length !== 0) return null;
+        const names = getOwnPropertyNamesIntrinsic(candidate);
         if (names.length !== POLICY_FIELDS.length ||
-                !POLICY_FIELDS.every((field) => names.includes(field))) return null;
-        const descriptors = Object.getOwnPropertyDescriptors(candidate);
-        if (!POLICY_FIELDS.every((field) => descriptors[field]?.enumerable === true &&
-                Object.prototype.hasOwnProperty.call(descriptors[field], 'value'))) return null;
+                !arrayEveryIntrinsic(POLICY_FIELDS,
+                    (field) => arrayIncludesIntrinsic(names, field))) return null;
+        const descriptors = getOwnPropertyDescriptorsIntrinsic(candidate);
+        if (!arrayEveryIntrinsic(POLICY_FIELDS,
+            (field) => descriptors[field]?.enumerable === true &&
+                hasOwnIntrinsic(descriptors[field], 'value'))) return null;
         const understoodLanguages = snapshotExactList(descriptors.understoodLanguages.value);
         const subtitleLanguages = snapshotExactList(descriptors.subtitleLanguages.value);
         if (!understoodLanguages || !subtitleLanguages) return null;
-        const values = Object.fromEntries(POLICY_FIELDS.map((field) => [field, descriptors[field].value]));
+        const values = fromEntriesIntrinsic(arrayMapIntrinsic(
+            POLICY_FIELDS, (field) => [field, descriptors[field].value],
+        ));
         if (typeof values.mode !== 'string' || typeof values.preferUnderstoodAudio !== 'boolean' ||
                 typeof values.unknownAudio !== 'string' ||
                 typeof values.suspectedPictureSubtitles !== 'string' ||
                 typeof values.allowHearingImpaired !== 'boolean' ||
                 typeof values.allowForcedOnly !== 'boolean' ||
                 typeof values.forcedTranslationsForUnderstoodAudio !== 'boolean') return null;
-        return Object.freeze({ ...values, understoodLanguages, subtitleLanguages });
+        return freezeIntrinsic({ ...values, understoodLanguages, subtitleLanguages });
     } catch {
         return null;
     }
@@ -128,10 +174,10 @@ const readPlayerStoredTuple = (storage) => {
     let receiptRaw;
     let revisionRaw;
     try {
-        policyRaw = Reflect.apply(getItem, storage, [policy.STORAGE_KEY]);
-        installationDigestRaw = Reflect.apply(getItem, storage, [INSTALLATION_DIGEST_KEY]);
-        receiptRaw = Reflect.apply(getItem, storage, [PREFERENCE_RECEIPT_KEY]);
-        revisionRaw = Reflect.apply(getItem, storage, [PREFERENCE_REVISION_KEY]);
+        policyRaw = reflectApplyIntrinsic(getItem, storage, [policyStorageKey]);
+        installationDigestRaw = reflectApplyIntrinsic(getItem, storage, [INSTALLATION_DIGEST_KEY]);
+        receiptRaw = reflectApplyIntrinsic(getItem, storage, [PREFERENCE_RECEIPT_KEY]);
+        revisionRaw = reflectApplyIntrinsic(getItem, storage, [PREFERENCE_REVISION_KEY]);
     } catch {
         return null;
     }
@@ -140,7 +186,7 @@ const readPlayerStoredTuple = (storage) => {
             (revisionRaw !== null && typeof revisionRaw !== 'string')) return null;
     let storedPolicy;
     if (policyRaw === null) {
-        storedPolicy = policy.normalise(null);
+        storedPolicy = policyNormalise(null);
     } else if (typeof policyRaw !== 'string' || policyRaw.length === 0 || policyRaw.length > 4096) {
         return null;
     }
@@ -149,14 +195,14 @@ const readPlayerStoredTuple = (storage) => {
             const parsed = parseJson(policyRaw);
             const candidate = snapshotExactPolicy(parsed);
             if (!candidate) return null;
-            const normalized = policy.normalise(candidate);
+            const normalized = policyNormalise(candidate);
             if (!samePolicy(candidate, normalized)) return null;
             storedPolicy = normalized;
         }
     } catch {
         return null;
     }
-    return Object.freeze({
+    return freezeIntrinsic({
         policyRaw,
         installationDigestRaw,
         receiptRaw,
@@ -171,7 +217,7 @@ const sameTuple = (left, right) => left && right &&
     left.receiptRaw === right.receiptRaw &&
     left.revisionRaw === right.revisionRaw;
 
-const result = (subtitle, audio, reason, provenance = null) => Object.freeze({
+const result = (subtitle, audio, reason, provenance = null) => freezeIntrinsic({
     subtitle,
     audio,
     reason,
@@ -188,7 +234,7 @@ export function readPlayerSubtitleAutomation(input = {}) {
     if (!candidate) {
         return result(false, false, 'installation_preference_unverified');
     }
-    const normalized = policy.normalise(candidate);
+    const normalized = policyNormalise(candidate);
     if (!samePolicy(candidate, normalized)) {
         return result(false, false, 'installation_preference_unverified');
     }
