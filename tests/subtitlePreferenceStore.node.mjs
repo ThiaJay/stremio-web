@@ -27,8 +27,8 @@ const enabled = Object.freeze({ enabled: true, language: 'eng', source: 'embedde
 
 test('Foundation runtime modules retain their exact reviewed Git blob identities', async () => {
   for (const [name, expected] of [
-    ['preference-provenance.mjs', 'd605b82fc8f7040a913d0939213693d02a369a65'],
-    ['preference-receipt.mjs', 'b31babb0b136df504f6fa913f975a7bca30e8103'],
+    ['preference-provenance.mjs', '060b5fe823e74fc0fade98c5ebc4ca407ec59ec6'],
+    ['preference-receipt.mjs', '0c6488eef5ea3a9f707cb1884744ca7b9811d753'],
   ]) {
     const content = await readFile(new URL("../src/routes/Player/intelligentSubtitles/" + name, import.meta.url));
     const actual = createHash('sha1').update(`blob ${content.byteLength}\0`).update(content).digest('hex');
@@ -673,6 +673,54 @@ test('Foundation reflection boundary remains pinned after module evaluation', as
   assert.equal(replacementCalls, 0);
 });
 
+test('Foundation revision validation ignores post-load safe-integer replacement', async () => {
+  const provenance = await import(
+    `../src/routes/Player/intelligentSubtitles/preference-provenance.mjs?integer=${Math.random()}`
+  );
+  const receipt = await import(
+    `../src/routes/Player/intelligentSubtitles/preference-receipt.mjs?integer=${Math.random()}`
+  );
+  const sessionPreference = { enabled: true, language: 'eng', source: 'embedded' };
+  const preferenceRevision = 1.5;
+  const binding = provenance.preferenceBinding({
+    sessionPreference, globalLanguage: 'eng',
+  });
+  const preferenceProvenance = {
+    schemaVersion: 1,
+    kind: 'same-installation-setting',
+    installationDigest: validInstallationDigest,
+    preferenceRevision,
+    binding,
+  };
+  const original = Number.isSafeInteger;
+  let replacementCalls = 0;
+  Number.isSafeInteger = () => { replacementCalls += 1; return true; };
+  try {
+    assert.equal(provenance.verifySubtitlePreferenceProvenance({
+      activeInstallationDigest: validInstallationDigest,
+      preferenceRevision,
+      sessionPreference,
+      globalLanguage: 'eng',
+      preferenceProvenance,
+    }), false);
+    assert.equal(receipt.issueExplicitLocalChoiceReceipt({
+      activeInstallationDigest: validInstallationDigest,
+      preferenceRevision,
+      sessionPreference,
+      globalLanguage: 'eng',
+      localChoiceEvent: {
+        installationDigest: validInstallationDigest,
+        preferenceRevision,
+        surface: 'first-run',
+        choice: 'enabled',
+      },
+    }), null);
+    assert.equal(replacementCalls, 0);
+  } finally {
+    Number.isSafeInteger = original;
+  }
+});
+
 
 test('Foundation digest validation ignores post-load placeholder primitive replacement', async () => {
   const provenance = await import(
@@ -819,3 +867,4 @@ test('installation store accepts a genuine choice despite post-load Set replacem
     Set.prototype.has = originalHas;
   }
 });
+
