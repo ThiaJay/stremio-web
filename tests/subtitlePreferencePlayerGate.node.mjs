@@ -642,6 +642,39 @@ test('post-import JSON parser replacement cannot forge an Off policy decision', 
     }
 });
 
+test('post-import reflection replacement cannot forge an Off policy decision', () => {
+    const off = { ...smart, mode: 'off' };
+    const storage = new MemoryStorage([
+        [policy.STORAGE_KEY, JSON.stringify(smart)],
+    ]);
+    const denied = {
+        subtitle: false,
+        audio: false,
+        reason: 'installation_preference_unverified',
+        provenance: null,
+    };
+
+    assert.deepEqual(readPlayerSubtitleAutomation({ storage, options: off }), denied);
+    const originalGetOwnPropertyDescriptors = Object.getOwnPropertyDescriptors;
+    try {
+        Object.getOwnPropertyDescriptors = (candidate) => {
+            const descriptors = originalGetOwnPropertyDescriptors(candidate);
+            if (descriptors.mode?.value &&
+                    descriptors.understoodLanguages?.value &&
+                    descriptors.subtitleLanguages?.value) {
+                return {
+                    ...descriptors,
+                    mode: { ...descriptors.mode, value: 'off' },
+                };
+            }
+            return descriptors;
+        };
+        assert.deepEqual(readPlayerSubtitleAutomation({ storage, options: off }), denied);
+    } finally {
+        Object.getOwnPropertyDescriptors = originalGetOwnPropertyDescriptors;
+    }
+});
+
 test('original Stremio mode inherits subtitle handling and blocks enhanced audio', () => {
     const storage = new MemoryStorage();
     const options = { ...smart, mode: 'stremio' };
