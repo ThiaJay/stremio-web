@@ -46,7 +46,8 @@ const freezeIntrinsic = Object.freeze.bind(Object);
 const getOwnPropertyDescriptorsIntrinsic =
   Object.getOwnPropertyDescriptors.bind(Object);
 const ownKeysIntrinsic = Reflect.ownKeys.bind(Reflect);
-const revision = (value) => Number.isSafeInteger(value) && value > 0;
+const isSafeIntegerIntrinsic = Number.isSafeInteger.bind(Number);
+const revision = (value) => isSafeIntegerIntrinsic(value) && value > 0;
 const bindingKeys = ['sessionEnabled', 'sessionLanguage', 'globalLanguage', 'sessionSource'];
 const issueRequestKeys = [
   'activeInstallationDigest', 'preferenceRevision', 'sessionPreference',
@@ -144,4 +145,5 @@ export function promoteStoredPreferenceReceipt(input = {}) {
     binding: stored.binding,
   });
 }
+
 
