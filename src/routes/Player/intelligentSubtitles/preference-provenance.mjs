@@ -52,6 +52,7 @@ const getOwnPropertyDescriptorsIntrinsic =
 const ownKeysIntrinsic = Reflect.ownKeys.bind(Reflect);
 const fromEntriesIntrinsic = Object.fromEntries.bind(Object);
 const freezeIntrinsic = Object.freeze.bind(Object);
+const isSafeIntegerIntrinsic = Number.isSafeInteger.bind(Number);
 const plainObjectPrototype = Object.prototype;
 const preferenceKeys = ['enabled', 'language', 'source'];
 const evidenceKeys = [
@@ -195,7 +196,7 @@ export function verifySubtitlePreferenceProvenance(input = {}) {
       requiredEvidenceKeys.some((key) => !own(evidence, key))) return false;
   if (!validDigest(activeInstallationDigest) ||
       evidence.installationDigest !== activeInstallationDigest) return false;
-  if (!Number.isSafeInteger(preferenceRevision) || preferenceRevision < 1 ||
+  if (!isSafeIntegerIntrinsic(preferenceRevision) || preferenceRevision < 1 ||
       evidence.preferenceRevision !== preferenceRevision) return false;
   if (!sameBinding(evidence.binding, expected)) return false;
   if (evidence.kind === 'explicit-local-choice') {
@@ -226,4 +227,5 @@ export function needsSubtitlePreferenceChoice(input = {}) {
     preferenceProvenance, activeInstallationDigest,
   });
 }
+
 
