@@ -53,6 +53,20 @@ const ownKeysIntrinsic = Reflect.ownKeys.bind(Reflect);
 const fromEntriesIntrinsic = Object.fromEntries.bind(Object);
 const freezeIntrinsic = Object.freeze.bind(Object);
 const isSafeIntegerIntrinsic = Number.isSafeInteger.bind(Number);
+const trimIntrinsic = Function.prototype.call.bind(String.prototype.trim);
+const toLowerCaseIntrinsic =
+  Function.prototype.call.bind(String.prototype.toLowerCase);
+const replaceAllIntrinsic =
+  Function.prototype.call.bind(String.prototype.replaceAll);
+const arrayEveryIntrinsic = Function.prototype.call.bind(Array.prototype.every);
+const arrayIncludesIntrinsic = Function.prototype.call.bind(Array.prototype.includes);
+const arrayMapIntrinsic = Function.prototype.call.bind(Array.prototype.map);
+const arraySomeIntrinsic = Function.prototype.call.bind(Array.prototype.some);
+const arrayIsArrayIntrinsic = Array.isArray.bind(Array);
+const setAddIntrinsic = Function.prototype.call.bind(Set.prototype.add);
+const setDeleteIntrinsic = Function.prototype.call.bind(Set.prototype.delete);
+const setHasIntrinsic = Function.prototype.call.bind(Set.prototype.has);
+const SetIntrinsic = Set;
 const plainObjectPrototype = Object.prototype;
 const preferenceKeys = ['enabled', 'language', 'source'];
 const evidenceKeys = [
@@ -74,18 +88,18 @@ const snapshotLimits = freezeIntrinsic({
 const closedPlainDataClone = (value) => {
   try {
     if (!structuredCloneIntrinsic) return null;
-    const visited = new Set();
-    const active = new Set();
+    const visited = new SetIntrinsic();
+    const active = new SetIntrinsic();
     let recordCount = 0;
     const inspect = (candidate, depth = 0) => {
-      if (candidate == null || ['string', 'number', 'boolean', 'undefined'].includes(typeof candidate)) {
+      if (candidate == null || arrayIncludesIntrinsic(['string', 'number', 'boolean', 'undefined'], typeof candidate)) {
         return true;
       }
-      if (typeof candidate !== 'object' || Array.isArray(candidate) ||
-          depth > snapshotLimits.maxDepth || active.has(candidate)) return false;
-      if (visited.has(candidate)) return true;
-      visited.add(candidate);
-      active.add(candidate);
+      if (typeof candidate !== 'object' || arrayIsArrayIntrinsic(candidate) ||
+          depth > snapshotLimits.maxDepth || setHasIntrinsic(active, candidate)) return false;
+      if (setHasIntrinsic(visited, candidate)) return true;
+      setAddIntrinsic(visited, candidate);
+      setAddIntrinsic(active, candidate);
       recordCount += 1;
       if (recordCount > snapshotLimits.maxRecords) return false;
       const prototype = getPrototypeOfIntrinsic(candidate);
@@ -94,11 +108,11 @@ const closedPlainDataClone = (value) => {
       if (candidateKeys.length > snapshotLimits.maxKeysPerRecord) return false;
       const descriptors = getOwnPropertyDescriptorsIntrinsic(candidate);
       const keys = ownKeysIntrinsic(descriptors);
-      if (keys.length !== candidateKeys.length || !keys.every((key) =>
+      if (keys.length !== candidateKeys.length || !arrayEveryIntrinsic(keys, (key) =>
         typeof key === 'string' && descriptors[key].enumerable &&
         own(descriptors[key], 'value') &&
         inspect(descriptors[key].value, depth + 1))) return false;
-      active.delete(candidate);
+      setDeleteIntrinsic(active, candidate);
       return true;
     };
     if (!inspect(value)) return null;
@@ -117,27 +131,32 @@ export const snapshotPreferenceDataRecord = (
   requiredKeys = undefined,
 ) => {
   try {
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+    if (!value || typeof value !== 'object' || arrayIsArrayIntrinsic(value)) return null;
     const detached = closedPlainDataClone(value);
     if (!detached) return null;
     const prototype = getPrototypeOfIntrinsic(detached);
     if (prototype !== plainObjectPrototype && prototype !== null) return null;
     const descriptors = getOwnPropertyDescriptorsIntrinsic(detached);
     const keys = ownKeysIntrinsic(descriptors);
-    if (keys.some((key) => typeof key !== 'string' ||
-        (allowedKeys && !allowedKeys.includes(key)) ||
+    if (arraySomeIntrinsic(keys, (key) => typeof key !== 'string' ||
+        (allowedKeys && !arrayIncludesIntrinsic(allowedKeys, key)) ||
         !descriptors[key].enumerable || !own(descriptors[key], 'value'))) return null;
     if (requiredKeys && (keys.length !== requiredKeys.length ||
-        requiredKeys.some((key) => !keys.includes(key)))) return null;
-    return freezeIntrinsic(fromEntriesIntrinsic(keys.map((key) => [key, descriptors[key].value])));
+        arraySomeIntrinsic(requiredKeys, (key) => !arrayIncludesIntrinsic(keys, key)))) return null;
+    return freezeIntrinsic(fromEntriesIntrinsic(arrayMapIntrinsic(keys, (key) => [key, descriptors[key].value])));
   } catch {
     return null;
   }
 };
 const dataRecord = snapshotPreferenceDataRecord;
-const text = (value) => typeof value === 'string' && value.trim()
-  ? value.trim().toLowerCase().replaceAll('_', '-') : null;
-const source = (value) => ['embedded', 'external'].includes(value) ? value : null;
+const text = (value) => {
+  if (typeof value !== 'string') return null;
+  const trimmed = trimIntrinsic(value);
+  return trimmed
+    ? replaceAllIntrinsic(toLowerCaseIntrinsic(trimmed), '_', '-')
+    : null;
+};
+const source = (value) => arrayIncludesIntrinsic(['embedded', 'external'], value) ? value : null;
 
 export function subtitlePreferenceSnapshot(value) {
   if (value == null) return freezeIntrinsic({});
@@ -169,7 +188,7 @@ export function preferenceBinding(input = {}) {
 
 const sameBinding = (candidate, expected) => {
   const snapshot = dataRecord(candidate, bindingKeys, bindingKeys);
-  return snapshot && bindingKeys.every((key) => snapshot[key] === expected[key]);
+  return snapshot && arrayEveryIntrinsic(bindingKeys, (key) => snapshot[key] === expected[key]);
 };
 
 export function verifySubtitlePreferenceProvenance(input = {}) {
@@ -193,7 +212,7 @@ export function verifySubtitlePreferenceProvenance(input = {}) {
     ? ['schemaVersion', 'kind', 'installationDigest', 'preferenceRevision', 'surface', 'choice', 'binding']
     : ['schemaVersion', 'kind', 'installationDigest', 'preferenceRevision', 'binding'];
   if (ownKeysIntrinsic(evidence).length !== requiredEvidenceKeys.length ||
-      requiredEvidenceKeys.some((key) => !own(evidence, key))) return false;
+      arraySomeIntrinsic(requiredEvidenceKeys, (key) => !own(evidence, key))) return false;
   if (!validDigest(activeInstallationDigest) ||
       evidence.installationDigest !== activeInstallationDigest) return false;
   if (!isSafeIntegerIntrinsic(preferenceRevision) || preferenceRevision < 1 ||

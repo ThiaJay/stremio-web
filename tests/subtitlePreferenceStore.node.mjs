@@ -27,8 +27,8 @@ const enabled = Object.freeze({ enabled: true, language: 'eng', source: 'embedde
 
 test('Foundation runtime modules retain their exact reviewed Git blob identities', async () => {
   for (const [name, expected] of [
-    ['preference-provenance.mjs', '060b5fe823e74fc0fade98c5ebc4ca407ec59ec6'],
-    ['preference-receipt.mjs', '0c6488eef5ea3a9f707cb1884744ca7b9811d753'],
+    ['preference-provenance.mjs', 'c8b76ca36867a3597c969e2b9ffd1529efdb147a'],
+    ['preference-receipt.mjs', '9014878e8e267ad0d3bec2332a971e19ed1e4663'],
   ]) {
     const content = await readFile(new URL("../src/routes/Player/intelligentSubtitles/" + name, import.meta.url));
     const actual = createHash('sha1').update(`blob ${content.byteLength}\0`).update(content).digest('hex');
@@ -719,6 +719,59 @@ test('Foundation revision validation ignores post-load safe-integer replacement'
   } finally {
     Number.isSafeInteger = original;
   }
+});
+
+test('Foundation receipt promotion ignores post-load array iteration replacement', async () => {
+  const receiptModule = await import(
+    `../src/routes/Player/intelligentSubtitles/preference-receipt.mjs?array=${Math.random()}`
+  );
+  const sessionPreference = { enabled: true, language: 'eng', source: 'embedded' };
+  const receipt = receiptModule.issueExplicitLocalChoiceReceipt({
+    activeInstallationDigest: validInstallationDigest,
+    preferenceRevision: 1,
+    sessionPreference,
+    globalLanguage: 'eng',
+    localChoiceEvent: {
+      installationDigest: validInstallationDigest,
+      preferenceRevision: 1,
+      surface: 'first-run',
+      choice: 'enabled',
+    },
+  });
+  const originals = {
+    every: Array.prototype.every,
+    filter: Array.prototype.filter,
+  };
+  let replacementCalls = 0;
+  let promoted;
+  Array.prototype.every = () => {
+    replacementCalls += 1;
+    return true;
+  };
+  Array.prototype.filter = () => {
+    replacementCalls += 1;
+    return ['schemaVersion', 'kind', 'installationDigest',
+      'preferenceRevision', 'surface', 'choice', 'binding'];
+  };
+  try {
+    promoted = receiptModule.promoteStoredPreferenceReceipt({
+      activeInstallationDigest: validInstallationDigest,
+      sessionPreference,
+      globalLanguage: 'eng',
+      storedReceipt: receipt,
+      storageReadback: {
+        scope: 'installation-local',
+        installationDigest: validInstallationDigest,
+        preferenceRevision: 1,
+        binding: { ...receipt.binding, sessionLanguage: 'fra' },
+      },
+    });
+  } finally {
+    Array.prototype.every = originals.every;
+    Array.prototype.filter = originals.filter;
+  }
+  assert.equal(promoted, null);
+  assert.equal(replacementCalls, 0);
 });
 
 

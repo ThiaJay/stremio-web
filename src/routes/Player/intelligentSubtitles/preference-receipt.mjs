@@ -47,6 +47,8 @@ const getOwnPropertyDescriptorsIntrinsic =
   Object.getOwnPropertyDescriptors.bind(Object);
 const ownKeysIntrinsic = Reflect.ownKeys.bind(Reflect);
 const isSafeIntegerIntrinsic = Number.isSafeInteger.bind(Number);
+const arrayEveryIntrinsic = Function.call.bind(Array.prototype.every);
+const arrayFilterIntrinsic = Function.call.bind(Array.prototype.filter);
 const revision = (value) => isSafeIntegerIntrinsic(value) && value > 0;
 const bindingKeys = ['sessionEnabled', 'sessionLanguage', 'globalLanguage', 'sessionSource'];
 const issueRequestKeys = [
@@ -60,7 +62,8 @@ const promotionRequestKeys = [
 const sameBinding = (left, right) => {
   const leftRecord = dataRecord(left, bindingKeys);
   const rightRecord = dataRecord(right, bindingKeys);
-  return leftRecord && rightRecord && bindingKeys.every((key) => leftRecord[key] === rightRecord[key]);
+  return leftRecord && rightRecord &&
+    arrayEveryIntrinsic(bindingKeys, (key) => leftRecord[key] === rightRecord[key]);
 };
 const freezeReceipt = (receipt) => freezeIntrinsic({
   ...receipt,
@@ -112,8 +115,10 @@ export function promoteStoredPreferenceReceipt(input = {}) {
   let storedOwnKeys = [];
   try {
     storedOwnKeys = storedReceipt && typeof storedReceipt === 'object'
-      ? ownKeysIntrinsic(getOwnPropertyDescriptorsIntrinsic(storedReceipt))
-        .filter((key) => typeof key === 'string')
+      ? arrayFilterIntrinsic(
+        ownKeysIntrinsic(getOwnPropertyDescriptorsIntrinsic(storedReceipt)),
+        (key) => typeof key === 'string',
+      )
       : [];
   } catch {
     return null;
