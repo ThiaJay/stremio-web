@@ -502,6 +502,49 @@ test('post-import Map replacement cannot disguise concurrent receipt drift durin
   assert.equal(storage.snapshot()[PREFERENCE_RECEIPT_KEY], concurrentReceipt);
 });
 
+test('post-import Array replacement cannot disguise concurrent receipt drift during rollback', async () => {
+  const module = await fresh();
+  const {
+    recordExplicitLocalChoice, PREFERENCE_RECEIPT_KEY,
+  } = module;
+  const storage = memoryStorage();
+  const originalGet = storage.getItem.bind(storage);
+  const originalSet = storage.setItem.bind(storage);
+  let receiptReads = 0;
+  const concurrentReceipt = '{"concurrent":"array-replacement"}';
+  storage.getItem = (key) => {
+    if (key === PREFERENCE_RECEIPT_KEY && ++receiptReads === 3) {
+      originalSet(key, concurrentReceipt);
+    }
+    return originalGet(key);
+  };
+
+  const originals = {
+    every: Array.prototype.every,
+    includes: Array.prototype.includes,
+    map: Array.prototype.map,
+    some: Array.prototype.some,
+  };
+  let replacementCalls = 0;
+  Array.prototype.every = () => { replacementCalls += 1; return true; };
+  Array.prototype.includes = () => { replacementCalls += 1; return true; };
+  Array.prototype.map = () => { replacementCalls += 1; return []; };
+  Array.prototype.some = () => { replacementCalls += 1; return false; };
+  try {
+    assert.equal(recordExplicitLocalChoice({
+      storage, randomBytes: entropy(), sessionPreference: enabled,
+      globalLanguage: 'eng', surface: 'subtitle-settings',
+    }), null);
+  } finally {
+    Array.prototype.every = originals.every;
+    Array.prototype.includes = originals.includes;
+    Array.prototype.map = originals.map;
+    Array.prototype.some = originals.some;
+  }
+  assert.equal(replacementCalls, 0);
+  assert.equal(storage.snapshot()[PREFERENCE_RECEIPT_KEY], concurrentReceipt);
+});
+
 test('late concurrent revision drift rejects promotion without restoring stale generation', async () => {
   const { recordExplicitLocalChoice, PREFERENCE_REVISION_KEY } = await fresh();
   const storage = memoryStorage();

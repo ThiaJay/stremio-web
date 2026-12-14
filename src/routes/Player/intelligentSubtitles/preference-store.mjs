@@ -20,6 +20,10 @@ const RECEIPT_KEYS = [
     'surface', 'choice', 'binding',
 ];
 const MapConstructor = Map;
+const arrayEveryIntrinsic = Function.prototype.call.bind(Array.prototype.every);
+const arrayIncludesIntrinsic = Function.prototype.call.bind(Array.prototype.includes);
+const arrayMapIntrinsic = Function.prototype.call.bind(Array.prototype.map);
+const arraySomeIntrinsic = Function.prototype.call.bind(Array.prototype.some);
 const mapGetIntrinsic = Function.prototype.call.bind(Map.prototype.get);
 const mapHasIntrinsic = Function.prototype.call.bind(Map.prototype.has);
 const mapFrom = (entries) => new MapConstructor(entries);
@@ -33,11 +37,13 @@ const snapshotRequest = (value, allowedKeys, requiredKeys) => {
         if (prototype !== Object.prototype && prototype !== null) return null;
         const descriptors = Object.getOwnPropertyDescriptors(value);
         const keys = Reflect.ownKeys(descriptors);
-        if (keys.some((key) => typeof key !== 'string' || !allowedKeys.includes(key) ||
+        if (arraySomeIntrinsic(keys, (key) => typeof key !== 'string' ||
+                !arrayIncludesIntrinsic(allowedKeys, key) ||
                 !descriptors[key].enumerable || !own(descriptors[key], 'value')) ||
-                requiredKeys.some((key) => !keys.includes(key))) return null;
+                arraySomeIntrinsic(requiredKeys,
+                    (key) => !arrayIncludesIntrinsic(keys, key))) return null;
         return Object.freeze(Object.fromEntries(
-            keys.map((key) => [key, descriptors[key].value]),
+            arrayMapIntrinsic(keys, (key) => [key, descriptors[key].value]),
         ));
     } catch {
         return null;
@@ -71,7 +77,8 @@ const parseRevision = (value) => {
 
 const bytesToDigest = (bytes) => {
     if (!(bytes instanceof Uint8Array) || bytes.byteLength !== 32) return null;
-    return [...bytes].map((value) => value.toString(16).padStart(2, '0')).join('');
+    return arrayMapIntrinsic([...bytes],
+        (value) => value.toString(16).padStart(2, '0')).join('');
 };
 
 // Restore only when every key still contains either its original value or a
@@ -81,15 +88,16 @@ const restore = (storage, snapshots, transactionWrites = []) => {
     try {
         const originals = mapFrom(snapshots);
         const written = mapFrom(transactionWrites);
-        const current = snapshots.map(([key]) => [key, safeGet(storage, key)]);
-        if (current.some(([, raw]) => raw === undefined) || current.some(([key, raw]) =>
+        const current = arrayMapIntrinsic(snapshots, ([key]) => [key, safeGet(storage, key)]);
+        if (arraySomeIntrinsic(current, ([, raw]) => raw === undefined) ||
+                arraySomeIntrinsic(current, ([key, raw]) =>
             raw !== mapGet(originals, key) &&
                 (!mapHas(written, key) || raw !== mapGet(written, key)))) return false;
         for (const [key, raw] of snapshots) {
             if (raw === null) storage.removeItem(key);
             else storage.setItem(key, raw);
         }
-        return snapshots.every(([key, raw]) => safeGet(storage, key) === raw);
+        return arrayEveryIntrinsic(snapshots, ([key, raw]) => safeGet(storage, key) === raw);
     } catch {
         return false;
     }
