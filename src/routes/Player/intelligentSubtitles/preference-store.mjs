@@ -22,10 +22,13 @@ const RECEIPT_KEYS = [
 const MapConstructor = Map;
 const arrayEveryIntrinsic = Function.prototype.call.bind(Array.prototype.every);
 const arrayIncludesIntrinsic = Function.prototype.call.bind(Array.prototype.includes);
+const arrayJoinIntrinsic = Function.prototype.call.bind(Array.prototype.join);
 const arrayMapIntrinsic = Function.prototype.call.bind(Array.prototype.map);
 const arraySomeIntrinsic = Function.prototype.call.bind(Array.prototype.some);
 const mapGetIntrinsic = Function.prototype.call.bind(Map.prototype.get);
 const mapHasIntrinsic = Function.prototype.call.bind(Map.prototype.has);
+const numberToStringIntrinsic = Function.prototype.call.bind(Number.prototype.toString);
+const stringPadStartIntrinsic = Function.prototype.call.bind(String.prototype.padStart);
 const mapFrom = (entries) => new MapConstructor(entries);
 const mapGet = (map, key) => mapGetIntrinsic(map, key);
 const mapHas = (map, key) => mapHasIntrinsic(map, key);
@@ -77,8 +80,8 @@ const parseRevision = (value) => {
 
 const bytesToDigest = (bytes) => {
     if (!(bytes instanceof Uint8Array) || bytes.byteLength !== 32) return null;
-    return arrayMapIntrinsic([...bytes],
-        (value) => value.toString(16).padStart(2, '0')).join('');
+    return arrayJoinIntrinsic(arrayMapIntrinsic([...bytes],
+        (value) => stringPadStartIntrinsic(numberToStringIntrinsic(value, 16), 2, '0')), '');
 };
 
 // Restore only when every key still contains either its original value or a

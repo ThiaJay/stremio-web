@@ -94,6 +94,30 @@ test('explicit first-run choice writes, reads back and promotes exact local evid
   assert.deepEqual(loadStoredPreference({ storage, sessionPreference: enabled, globalLanguage: 'eng' }), promoted);
 });
 
+test('installation digest encoding ignores post-import primitive replacement', async () => {
+  const { ensureInstallationDigest } = await fresh();
+  const storage = memoryStorage();
+  const originals = {
+    join: Array.prototype.join,
+    toString: Number.prototype.toString,
+    padStart: String.prototype.padStart,
+  };
+  let replacementCalls = 0;
+  Array.prototype.join = () => { replacementCalls += 1; return 'b'.repeat(64); };
+  Number.prototype.toString = () => { replacementCalls += 1; return 'aa'; };
+  String.prototype.padStart = () => { replacementCalls += 1; return 'cc'; };
+  let digest;
+  try {
+    digest = ensureInstallationDigest({ storage, randomBytes: entropy() });
+  } finally {
+    Array.prototype.join = originals.join;
+    Number.prototype.toString = originals.toString;
+    String.prototype.padStart = originals.padStart;
+  }
+  assert.equal(replacementCalls, 0);
+  assert.equal(digest, validInstallationDigest);
+});
+
 test('load rejects a missing or mismatched current revision marker', async () => {
   const {
     recordExplicitLocalChoice, loadStoredPreference, PREFERENCE_REVISION_KEY,
