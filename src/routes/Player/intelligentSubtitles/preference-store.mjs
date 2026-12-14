@@ -91,7 +91,7 @@ const restore = (storage, snapshots, transactionWrites = []) => {
         const current = arrayMapIntrinsic(snapshots, ([key]) => [key, safeGet(storage, key)]);
         if (arraySomeIntrinsic(current, ([, raw]) => raw === undefined) ||
                 arraySomeIntrinsic(current, ([key, raw]) =>
-            raw !== mapGet(originals, key) &&
+                    raw !== mapGet(originals, key) &&
                 (!mapHas(written, key) || raw !== mapGet(written, key)))) return false;
         for (const [key, raw] of snapshots) {
             if (raw === null) storage.removeItem(key);
