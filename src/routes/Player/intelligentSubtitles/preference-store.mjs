@@ -126,32 +126,42 @@ const bytesToDigest = (bytes) => {
 const restore = (storage, snapshots, transactionWrites = []) => {
     try {
         const current = [];
-        for (let index = 0; index < snapshots.length; index += 1) {
+        let index = 0;
+        while (index < snapshots.length) {
             current[index] = safeGet(storage, snapshots[index][0]);
+            index += 1;
         }
-        for (let index = 0; index < snapshots.length; index += 1) {
+        index = 0;
+        while (index < snapshots.length) {
             const key = snapshots[index][0];
             const raw = current[index];
             if (raw === undefined) return false;
             if (raw !== snapshots[index][1]) {
                 let matched = false;
-                for (let writeIndex = 0; writeIndex < transactionWrites.length; writeIndex += 1) {
+                let writeIndex = 0;
+                while (writeIndex < transactionWrites.length) {
                     if (transactionWrites[writeIndex][0] === key) {
                         matched = raw === transactionWrites[writeIndex][1];
                         break;
                     }
+                    writeIndex += 1;
                 }
                 if (!matched) return false;
             }
+            index += 1;
         }
-        for (let index = 0; index < snapshots.length; index += 1) {
+        index = 0;
+        while (index < snapshots.length) {
             const key = snapshots[index][0];
             const raw = snapshots[index][1];
             if (raw === null) storage.removeItem(key);
             else storage.setItem(key, raw);
+            index += 1;
         }
-        for (let index = 0; index < snapshots.length; index += 1) {
+        index = 0;
+        while (index < snapshots.length) {
             if (safeGet(storage, snapshots[index][0]) !== snapshots[index][1]) return false;
+            index += 1;
         }
         return true;
     } catch {
