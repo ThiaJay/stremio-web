@@ -307,6 +307,41 @@ test('receipt serialization ignores post-import JSON.stringify replacement', asy
   );
 });
 
+test('store identity and envelope freezing ignore post-import Object.freeze replacement', async () => {
+  const {
+    recordExplicitLocalChoice, loadStoredPreference,
+    INSTALLATION_DIGEST_KEY, PREFERENCE_RECEIPT_KEY, PREFERENCE_REVISION_KEY,
+  } = await fresh();
+  const storage = memoryStorage();
+  const nativeFreeze = Object.freeze;
+  let replacementCalls = 0;
+  let promoted;
+  let loaded;
+  Object.freeze = () => {
+    replacementCalls += 1;
+    throw new Error('post-import freeze replacement must not run');
+  };
+  try {
+    promoted = recordExplicitLocalChoice({
+      storage, randomBytes: entropy(), sessionPreference: enabled,
+      globalLanguage: 'eng', surface: 'first-run',
+    });
+    loaded = loadStoredPreference({
+      storage, sessionPreference: enabled, globalLanguage: 'eng',
+    });
+  } finally {
+    Object.freeze = nativeFreeze;
+  }
+
+  const durable = storage.snapshot();
+  assert.equal(replacementCalls, 0);
+  assert.equal(promoted.preferenceRevision, 1);
+  assert.deepEqual(loaded, promoted);
+  assert.equal(durable[INSTALLATION_DIGEST_KEY], validInstallationDigest);
+  assert.equal(durable[PREFERENCE_REVISION_KEY], '1');
+  assert.ok(durable[PREFERENCE_RECEIPT_KEY]);
+});
+
 test('explicit Off remains authoritative and is never converted into consent', async () => {
   const { recordExplicitLocalChoice } = await fresh();
   const storage = memoryStorage();

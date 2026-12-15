@@ -151,7 +151,7 @@ const parseEnvelope = (raw, installationDigest) => {
         preferenceRevision: receipt.preferenceRevision,
         preferenceProvenance: receipt,
     })) return null;
-    return Object.freeze({ envelope, receipt });
+    return objectFreezeIntrinsic({ envelope, receipt });
 };
 
 const acquireInstallationDigest = (storage, randomBytes) => {
@@ -159,7 +159,7 @@ const acquireInstallationDigest = (storage, randomBytes) => {
     const before = safeGet(storage, INSTALLATION_DIGEST_KEY);
     if (before === undefined) return null;
     if (before !== null) return DIGEST.test(before) ?
-        Object.freeze({ digest: before, created: false }) : null;
+        objectFreezeIntrinsic({ digest: before, created: false }) : null;
     if (typeof randomBytes !== 'function') return null;
     let generated;
     try {
@@ -179,7 +179,7 @@ const acquireInstallationDigest = (storage, randomBytes) => {
         restore(storage, [[INSTALLATION_DIGEST_KEY, before]], [[INSTALLATION_DIGEST_KEY, generated]]);
         return null;
     }
-    return Object.freeze({ digest: generated, created: true });
+    return objectFreezeIntrinsic({ digest: generated, created: true });
 };
 
 export function ensureInstallationDigest(input = {}) {
