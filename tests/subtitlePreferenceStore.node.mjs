@@ -74,6 +74,51 @@ test('top-level store requests fail closed without invoking accessors or get tra
   }
 });
 
+test('top-level request reflection remains pinned after module evaluation', async () => {
+  const { recordExplicitLocalChoice } = await fresh();
+  const storage = memoryStorage();
+  let accessorReads = 0;
+  const request = {};
+  Object.defineProperty(request, 'storage', {
+    enumerable: true,
+    get() { accessorReads += 1; throw new Error('accessor must not run'); },
+  });
+  const forgedDescriptors = {
+    storage: { enumerable: true, value: storage },
+    randomBytes: { enumerable: true, value: entropy() },
+    sessionPreference: { enumerable: true, value: enabled },
+    globalLanguage: { enumerable: true, value: 'eng' },
+    surface: { enumerable: true, value: 'first-run' },
+  };
+  const forgedKeys = ['storage', 'randomBytes', 'sessionPreference', 'globalLanguage', 'surface'];
+  const originalDescriptors = Object.getOwnPropertyDescriptors;
+  const originalOwnKeys = Reflect.ownKeys;
+  let replacementCalls = 0;
+  Object.getOwnPropertyDescriptors = (value) => {
+    if (value === request) {
+      replacementCalls += 1;
+      return forgedDescriptors;
+    }
+    return originalDescriptors(value);
+  };
+  Reflect.ownKeys = (value) => {
+    if (value === forgedDescriptors) {
+      replacementCalls += 1;
+      return forgedKeys;
+    }
+    return originalOwnKeys(value);
+  };
+  try {
+    assert.equal(recordExplicitLocalChoice(request), null);
+  } finally {
+    Object.getOwnPropertyDescriptors = originalDescriptors;
+    Reflect.ownKeys = originalOwnKeys;
+  }
+  assert.equal(accessorReads, 0);
+  assert.equal(replacementCalls, 0);
+  assert.deepEqual(storage.snapshot(), {});
+});
+
 test('hydrated enabled state cannot create consent without a trusted UI surface', async () => {
   const { recordExplicitLocalChoice } = await fresh();
   const storage = memoryStorage();

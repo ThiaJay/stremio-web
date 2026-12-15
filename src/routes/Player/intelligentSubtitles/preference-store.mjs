@@ -20,6 +20,8 @@ const RECEIPT_KEYS = [
     'surface', 'choice', 'binding',
 ];
 const MapConstructor = Map;
+const ObjectPrototype = Object.prototype;
+const arrayIsArrayIntrinsic = Array.isArray;
 const arrayEveryIntrinsic = Function.prototype.call.bind(Array.prototype.every);
 const arrayIncludesIntrinsic = Function.prototype.call.bind(Array.prototype.includes);
 const arrayJoinIntrinsic = Function.prototype.call.bind(Array.prototype.join);
@@ -28,24 +30,30 @@ const arraySomeIntrinsic = Function.prototype.call.bind(Array.prototype.some);
 const mapGetIntrinsic = Function.prototype.call.bind(Map.prototype.get);
 const mapHasIntrinsic = Function.prototype.call.bind(Map.prototype.has);
 const numberToStringIntrinsic = Function.prototype.call.bind(Number.prototype.toString);
+const objectFreezeIntrinsic = Object.freeze;
+const objectFromEntriesIntrinsic = Object.fromEntries;
+const objectGetOwnPropertyDescriptorsIntrinsic = Object.getOwnPropertyDescriptors;
+const objectGetPrototypeOfIntrinsic = Object.getPrototypeOf;
+const objectHasOwnIntrinsic = Function.prototype.call.bind(Object.prototype.hasOwnProperty);
+const reflectOwnKeysIntrinsic = Reflect.ownKeys;
 const stringPadStartIntrinsic = Function.prototype.call.bind(String.prototype.padStart);
 const mapFrom = (entries) => new MapConstructor(entries);
 const mapGet = (map, key) => mapGetIntrinsic(map, key);
 const mapHas = (map, key) => mapHasIntrinsic(map, key);
-const own = (value, key) => Object.prototype.hasOwnProperty.call(value || {}, key);
+const own = (value, key) => objectHasOwnIntrinsic(value || {}, key);
 const snapshotRequest = (value, allowedKeys, requiredKeys) => {
     try {
-        if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-        const prototype = Object.getPrototypeOf(value);
-        if (prototype !== Object.prototype && prototype !== null) return null;
-        const descriptors = Object.getOwnPropertyDescriptors(value);
-        const keys = Reflect.ownKeys(descriptors);
+        if (!value || typeof value !== 'object' || arrayIsArrayIntrinsic(value)) return null;
+        const prototype = objectGetPrototypeOfIntrinsic(value);
+        if (prototype !== ObjectPrototype && prototype !== null) return null;
+        const descriptors = objectGetOwnPropertyDescriptorsIntrinsic(value);
+        const keys = reflectOwnKeysIntrinsic(descriptors);
         if (arraySomeIntrinsic(keys, (key) => typeof key !== 'string' ||
                 !arrayIncludesIntrinsic(allowedKeys, key) ||
                 !descriptors[key].enumerable || !own(descriptors[key], 'value')) ||
                 arraySomeIntrinsic(requiredKeys,
                     (key) => !arrayIncludesIntrinsic(keys, key))) return null;
-        return Object.freeze(Object.fromEntries(
+        return objectFreezeIntrinsic(objectFromEntriesIntrinsic(
             arrayMapIntrinsic(keys, (key) => [key, descriptors[key].value]),
         ));
     } catch {
