@@ -38,6 +38,7 @@ const objectGetPrototypeOfIntrinsic = Object.getPrototypeOf;
 const objectHasOwnIntrinsic = Function.prototype.call.bind(Object.prototype.hasOwnProperty);
 const objectKeysIntrinsic = Object.keys;
 const reflectOwnKeysIntrinsic = Reflect.ownKeys;
+const stringFromIntrinsic = String;
 const stringPadStartIntrinsic = Function.prototype.call.bind(String.prototype.padStart);
 const mapFrom = (entries) => new MapConstructor(entries);
 const mapGet = (map, key) => mapGetIntrinsic(map, key);
@@ -93,7 +94,7 @@ const safeGet = (storage, key) => {
 const parseRevision = (value) => {
     if (typeof value !== 'string' || !/^[1-9][0-9]*$/.test(value)) return null;
     const parsed = Number(value);
-    return Number.isSafeInteger(parsed) && String(parsed) === value ? parsed : null;
+    return Number.isSafeInteger(parsed) && stringFromIntrinsic(parsed) === value ? parsed : null;
 };
 
 const bytesToDigest = (bytes) => {
@@ -293,7 +294,7 @@ export function recordExplicitLocalChoice(input = {}) {
     }
     const transactionWrites = [
         ...digestWrite,
-        [PREFERENCE_REVISION_KEY, String(preferenceRevision)],
+        [PREFERENCE_REVISION_KEY, stringFromIntrinsic(preferenceRevision)],
         [PREFERENCE_RECEIPT_KEY, raw],
     ];
     const rollbackTransaction = (written = transactionWrites) => restore(storage, snapshots, written);
@@ -304,13 +305,13 @@ export function recordExplicitLocalChoice(input = {}) {
         return null;
     }
     try {
-        storage.setItem(PREFERENCE_REVISION_KEY, String(preferenceRevision));
+        storage.setItem(PREFERENCE_REVISION_KEY, stringFromIntrinsic(preferenceRevision));
         // A second context can commit the same next revision with a different
         // receipt between these two storage writes. Re-read the whole generation
         // before this transaction writes its receipt so that newer evidence is
         // preserved instead of being silently replaced.
         if (safeGet(storage, INSTALLATION_DIGEST_KEY) !== installationDigest ||
-                safeGet(storage, PREFERENCE_REVISION_KEY) !== String(preferenceRevision) ||
+                safeGet(storage, PREFERENCE_REVISION_KEY) !== stringFromIntrinsic(preferenceRevision) ||
                 safeGet(storage, PREFERENCE_RECEIPT_KEY) !== receiptBefore) {
             rollbackTransaction();
             return null;
@@ -324,7 +325,7 @@ export function recordExplicitLocalChoice(input = {}) {
     const revisionReadback = safeGet(storage, PREFERENCE_REVISION_KEY);
     const receiptReadback = safeGet(storage, PREFERENCE_RECEIPT_KEY);
     if (digestReadback !== installationDigest ||
-            revisionReadback !== String(preferenceRevision) || receiptReadback !== raw) {
+            revisionReadback !== stringFromIntrinsic(preferenceRevision) || receiptReadback !== raw) {
         rollbackTransaction();
         return null;
     }
@@ -342,7 +343,7 @@ export function recordExplicitLocalChoice(input = {}) {
         },
     });
     if (!promoted || safeGet(storage, INSTALLATION_DIGEST_KEY) !== installationDigest ||
-            safeGet(storage, PREFERENCE_REVISION_KEY) !== String(preferenceRevision) ||
+            safeGet(storage, PREFERENCE_REVISION_KEY) !== stringFromIntrinsic(preferenceRevision) ||
             safeGet(storage, PREFERENCE_RECEIPT_KEY) !== raw) {
         rollbackTransaction();
         return null;

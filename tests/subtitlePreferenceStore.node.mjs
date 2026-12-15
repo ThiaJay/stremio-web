@@ -233,6 +233,46 @@ test('settings choice reuses identity and increments the bounded revision', asyn
   assert.equal(second.preferenceRevision, 2);
 });
 
+test('revision marker serialization ignores post-import String replacement', async () => {
+  const {
+    recordExplicitLocalChoice, loadStoredPreference,
+    PREFERENCE_RECEIPT_KEY, PREFERENCE_REVISION_KEY,
+  } = await fresh();
+  const storage = memoryStorage();
+  assert.ok(recordExplicitLocalChoice({
+    storage, randomBytes: entropy(), sessionPreference: enabled,
+    globalLanguage: 'eng', surface: 'first-run',
+  }));
+
+  const NativeString = globalThis.String;
+  let replacementCalls = 0;
+  let promoted;
+  globalThis.String = () => {
+    replacementCalls += 1;
+    return '1';
+  };
+  try {
+    promoted = recordExplicitLocalChoice({
+      storage, sessionPreference: enabled,
+      globalLanguage: 'eng', surface: 'subtitle-settings',
+    });
+  } finally {
+    globalThis.String = NativeString;
+  }
+
+  assert.equal(replacementCalls, 0);
+  assert.equal(promoted.preferenceRevision, 2);
+  assert.equal(storage.snapshot()[PREFERENCE_REVISION_KEY], '2');
+  assert.equal(
+    JSON.parse(storage.snapshot()[PREFERENCE_RECEIPT_KEY]).receipt.preferenceRevision,
+    2,
+  );
+  assert.deepEqual(
+    loadStoredPreference({ storage, sessionPreference: enabled, globalLanguage: 'eng' }),
+    promoted,
+  );
+});
+
 test('explicit Off remains authoritative and is never converted into consent', async () => {
   const { recordExplicitLocalChoice } = await fresh();
   const storage = memoryStorage();
