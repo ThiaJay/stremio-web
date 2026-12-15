@@ -22,8 +22,8 @@ const mapHasIntrinsic = Function.prototype.call.bind(Map.prototype.has);
 const mapFrom = (entries) => new MapConstructor(entries);
 const mapGet = (map, key) => mapGetIntrinsic(map, key);
 const mapHas = (map, key) => mapHasIntrinsic(map, key);
-const jsonParseIntrinsic = jsonParseIntrinsic;
-const jsonStringifyIntrinsic = jsonStringifyIntrinsic;
+const jsonParseIntrinsic = JSON.parse;
+const jsonStringifyIntrinsic = JSON.stringify;
 const MODES = new Set(['smart', 'off', 'on', 'stremio']);
 const CONTROLS = Object.freeze({
     'automatic-mode': 'mode',
