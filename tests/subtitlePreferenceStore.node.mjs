@@ -163,6 +163,37 @@ test('installation digest encoding ignores post-import primitive replacement', a
   assert.equal(digest, validInstallationDigest);
 });
 
+test('installation digest bytes ignore post-import typed-array replacement', async () => {
+  const { ensureInstallationDigest, INSTALLATION_DIGEST_KEY } = await fresh();
+  const storage = memoryStorage();
+  const NativeUint8Array = globalThis.Uint8Array;
+  const originalIterator = NativeUint8Array.prototype[Symbol.iterator];
+  const intendedBytes = digestBytes(validInstallationDigest);
+  const forgedBytes = Array.from(digestBytes(otherInstallationDigest));
+  let replacementCalls = 0;
+  const ReplacementUint8Array = function ReplacementUint8Array() {
+    replacementCalls += 1;
+    throw new Error('post-import Uint8Array replacement must not run');
+  };
+  NativeUint8Array.prototype[Symbol.iterator] = function* forgedIterator() {
+    replacementCalls += 1;
+    for (let index = 0; index < forgedBytes.length; index += 1) {
+      yield forgedBytes[index];
+    }
+  };
+  globalThis.Uint8Array = ReplacementUint8Array;
+  let digest;
+  try {
+    digest = ensureInstallationDigest({ storage, randomBytes: () => intendedBytes });
+  } finally {
+    globalThis.Uint8Array = NativeUint8Array;
+    NativeUint8Array.prototype[Symbol.iterator] = originalIterator;
+  }
+  assert.equal(replacementCalls, 0);
+  assert.equal(digest, validInstallationDigest);
+  assert.equal(storage.snapshot()[INSTALLATION_DIGEST_KEY], validInstallationDigest);
+});
+
 test('load rejects a missing or mismatched current revision marker', async () => {
   const {
     recordExplicitLocalChoice, loadStoredPreference, PREFERENCE_REVISION_KEY,

@@ -21,6 +21,7 @@ const RECEIPT_KEYS = [
     'surface', 'choice', 'binding',
 ];
 const MapConstructor = Map;
+const Uint8ArrayConstructor = Uint8Array;
 const ObjectPrototype = Object.prototype;
 const arrayIsArrayIntrinsic = Array.isArray;
 const arrayEveryIntrinsic = Function.prototype.call.bind(Array.prototype.every);
@@ -38,6 +39,7 @@ const numberMaxSafeInteger = Number.MAX_SAFE_INTEGER;
 const numberToStringIntrinsic = Function.prototype.call.bind(Number.prototype.toString);
 const objectFreezeIntrinsic = Object.freeze;
 const objectFromEntriesIntrinsic = Object.fromEntries;
+const objectGetOwnPropertyDescriptorIntrinsic = Object.getOwnPropertyDescriptor;
 const objectGetOwnPropertyDescriptorsIntrinsic = Object.getOwnPropertyDescriptors;
 const objectGetPrototypeOfIntrinsic = Object.getPrototypeOf;
 const objectHasOwnIntrinsic = Function.prototype.call.bind(Object.prototype.hasOwnProperty);
@@ -46,6 +48,10 @@ const reflectOwnKeysIntrinsic = Reflect.ownKeys;
 const regExpTestIntrinsic = Function.prototype.call.bind(RegExp.prototype.test);
 const stringFromIntrinsic = String;
 const stringPadStartIntrinsic = Function.prototype.call.bind(String.prototype.padStart);
+const typedArrayByteLengthGetter = objectGetOwnPropertyDescriptorIntrinsic(
+    objectGetPrototypeOfIntrinsic(Uint8ArrayConstructor.prototype), 'byteLength',
+).get;
+const typedArrayByteLengthIntrinsic = Function.prototype.call.bind(typedArrayByteLengthGetter);
 const mapFrom = (entries) => new MapConstructor(entries);
 const mapGet = (map, key) => mapGetIntrinsic(map, key);
 const mapHas = (map, key) => mapHasIntrinsic(map, key);
@@ -105,9 +111,19 @@ const parseRevision = (value) => {
 };
 
 const bytesToDigest = (bytes) => {
-    if (!(bytes instanceof Uint8Array) || bytes.byteLength !== 32) return null;
-    return arrayJoinIntrinsic(arrayMapIntrinsic([...bytes],
-        (value) => stringPadStartIntrinsic(numberToStringIntrinsic(value, 16), 2, '0')), '');
+    try {
+        if (!(bytes instanceof Uint8ArrayConstructor) ||
+                typedArrayByteLengthIntrinsic(bytes) !== 32) return null;
+        const encoded = [];
+        for (let index = 0; index < 32; index += 1) {
+            const value = bytes[index];
+            if (!numberIsSafeIntegerIntrinsic(value) || value < 0 || value > 255) return null;
+            encoded[index] = stringPadStartIntrinsic(numberToStringIntrinsic(value, 16), 2, '0');
+        }
+        return arrayJoinIntrinsic(encoded, '');
+    } catch {
+        return null;
+    }
 };
 
 // Restore only when every key still contains either its original value or a
