@@ -22,6 +22,8 @@ const mapHasIntrinsic = Function.prototype.call.bind(Map.prototype.has);
 const mapFrom = (entries) => new MapConstructor(entries);
 const mapGet = (map, key) => mapGetIntrinsic(map, key);
 const mapHas = (map, key) => mapHasIntrinsic(map, key);
+const jsonParseIntrinsic = jsonParseIntrinsic;
+const jsonStringifyIntrinsic = jsonStringifyIntrinsic;
 const MODES = new Set(['smart', 'off', 'on', 'stremio']);
 const CONTROLS = Object.freeze({
     'automatic-mode': 'mode',
@@ -101,7 +103,7 @@ const safeGet = (storage, key) => {
         return undefined;
     }
 };
-const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+const same = (left, right) => jsonStringifyIntrinsic(left) === jsonStringifyIntrinsic(right);
 const optionValue = (options, control) => {
     switch (control) {
         case 'automatic-mode': return options.mode;
@@ -136,7 +138,7 @@ const parseStoredOptions = (raw) => {
     if (raw === null) return policy.normalise(null);
     if (typeof raw !== 'string' || raw.length === 0 || raw.length > 4096) return null;
     try {
-        const parsed = JSON.parse(raw);
+        const parsed = jsonParseIntrinsic(raw);
         return validOptions(parsed) && same(policy.normalise(parsed), parsed) ? parsed : null;
     } catch {
         return null;
@@ -196,7 +198,7 @@ export function commitSubtitleSettingsChoice(input = {}) {
             !snapshots.every(([key, raw]) => safeGet(storage, key) === raw)) return rejected();
     const normalized = policy.normalise(next);
     if (!same(normalized, next)) return rejected();
-    const policyRaw = JSON.stringify(normalized);
+    const policyRaw = jsonStringifyIntrinsic(normalized);
     const policyWrite = [[policy.STORAGE_KEY, policyRaw]];
     const fail = (writes = policyWrite) => rejected(restore(storage, snapshots, writes));
     const readTuple = () => keys.map((key) => [key, safeGet(storage, key)]);
@@ -287,7 +289,7 @@ export function commitSubtitleSettingsChoice(input = {}) {
     });
     if (!provenance) return fail();
 
-    const receiptRaw = JSON.stringify({
+    const receiptRaw = jsonStringifyIntrinsic({
         schemaVersion: 1,
         scope: 'installation-local',
         receipt: {
