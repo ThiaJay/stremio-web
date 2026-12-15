@@ -27,6 +27,7 @@ const arrayIncludesIntrinsic = Function.prototype.call.bind(Array.prototype.incl
 const arrayJoinIntrinsic = Function.prototype.call.bind(Array.prototype.join);
 const arrayMapIntrinsic = Function.prototype.call.bind(Array.prototype.map);
 const arraySomeIntrinsic = Function.prototype.call.bind(Array.prototype.some);
+const jsonParseIntrinsic = JSON.parse;
 const mapGetIntrinsic = Function.prototype.call.bind(Map.prototype.get);
 const mapHasIntrinsic = Function.prototype.call.bind(Map.prototype.has);
 const numberToStringIntrinsic = Function.prototype.call.bind(Number.prototype.toString);
@@ -127,7 +128,7 @@ const parseEnvelope = (raw, installationDigest) => {
     if (typeof raw !== 'string' || raw.length === 0 || raw.length > MAX_RECEIPT_BYTES) return null;
     let envelope;
     try {
-        envelope = JSON.parse(raw);
+        envelope = jsonParseIntrinsic(raw);
     } catch {
         return null;
     }

@@ -303,6 +303,35 @@ test('stored envelope exact-key checks ignore post-import Object.keys replacemen
   assert.equal(storage.snapshot()[PREFERENCE_RECEIPT_KEY], injectedRaw);
 });
 
+test('stored envelope parsing ignores post-import JSON.parse replacement', async () => {
+  const {
+    recordExplicitLocalChoice, loadStoredPreference, PREFERENCE_RECEIPT_KEY,
+  } = await fresh();
+  const storage = memoryStorage();
+  assert.ok(recordExplicitLocalChoice({
+    storage, randomBytes: entropy(), sessionPreference: enabled,
+    globalLanguage: 'eng', surface: 'first-run',
+  }));
+  const validEnvelope = JSON.parse(storage.snapshot()[PREFERENCE_RECEIPT_KEY]);
+  const malformedRaw = '{"malformed":true}';
+  storage.setItem(PREFERENCE_RECEIPT_KEY, malformedRaw);
+  const originalParse = JSON.parse;
+  let replacementCalls = 0;
+  JSON.parse = () => {
+    replacementCalls += 1;
+    return validEnvelope;
+  };
+  try {
+    assert.equal(loadStoredPreference({
+      storage, sessionPreference: enabled, globalLanguage: 'eng',
+    }), null);
+  } finally {
+    JSON.parse = originalParse;
+  }
+  assert.equal(replacementCalls, 0);
+  assert.equal(storage.snapshot()[PREFERENCE_RECEIPT_KEY], malformedRaw);
+});
+
 test('revision overflow fails closed without replacing stored evidence', async () => {
   const {
     recordExplicitLocalChoice, INSTALLATION_DIGEST_KEY,
