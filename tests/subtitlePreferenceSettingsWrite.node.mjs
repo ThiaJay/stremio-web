@@ -142,6 +142,33 @@ test('post-import Map replacement cannot disguise unknown policy drift during ro
     assert.equal(result.rollbackVerified,false);
     assert.equal(s.getItem(policyKey),driftedRaw);
 });
+test('post-import JSON replacement cannot corrupt a durable accepted settings policy',()=>{
+    const policyKey='stremio.enhanced.subtitlePolicy.v1';
+    const before=base();
+    const after={...before,mode:'on'};
+    const nativeParse=JSON.parse;
+    const nativeStringify=JSON.stringify;
+    const s=storage({[policyKey]:nativeStringify(before)});
+    let parseCalls=0;
+    let stringifyCalls=0;
+    JSON.parse=(raw)=>{parseCalls+=1;return nativeParse(raw);};
+    JSON.stringify=(value)=>{
+        stringifyCalls+=1;
+        return value&&typeof value==='object'&&Object.hasOwn(value,'mode')&&Object.hasOwn(value,'understoodLanguages')?'{}':nativeStringify(value);
+    };
+    let result;
+    try{
+        result=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});
+    }finally{
+        JSON.parse=nativeParse;
+        JSON.stringify=nativeStringify;
+    }
+    assert.equal(result.ok,true);
+    assert.equal(parseCalls,0);
+    assert.equal(stringifyCalls,0);
+    assert.deepEqual(nativeParse(s.getItem(policyKey)),after);
+    assert.equal(readPlayerSubtitleAutomation({storage:s,options:after}).reason,'installation_preference_verified');
+});
 test('language event rebinds evidence and increments the independent revision marker',()=>{const s=storage();let before=base(),after={...base(),mode:'on'};commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});before=after;after={...after,subtitleLanguages:['fr']};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:()=>{throw Error('reuse');},currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'subtitle-primary',value:'fr'}});assert.equal(r.ok,true);assert.equal(r.provenance.preferenceRevision,2);assert.equal(r.provenance.binding.sessionLanguage,'fr');assert.equal(s.getItem(PREFERENCE_REVISION_KEY),'2');});
 test('fresh automatic-mode choice upgrades valid pre-marker evidence',()=>{const s=storage();let before=base(),after={...before,mode:'on'};assert.equal(commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}}).ok,true);s.removeItem(PREFERENCE_REVISION_KEY);before=after;after={...after,mode:'smart'};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:()=>{throw Error('reuse');},currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'smart'}});assert.equal(r.ok,true);assert.equal(r.provenance.preferenceRevision,2);assert.equal(s.getItem(PREFERENCE_REVISION_KEY),'2');});
 test('real settings component wires every allowlisted control and no hydration shortcut',async()=>{const source=await readFile(new URL('../src/routes/Settings/Player/EnhancedSubtitlePreferences.tsx',import.meta.url),'utf8');for(const control of ['automatic-mode','understood-primary','understood-secondary','subtitle-primary','subtitle-secondary','prefer-understood-audio','unknown-audio','picture-subtitles','hearing-impaired','forced-only','forced-translations'])assert.match(source,new RegExp(`apply\\('${control}'`));assert.match(source,/commitSubtitleSettingsChoice/);assert.doesNotMatch(source,/useProfile|authKey|preferredSubtitleLanguage|deviceId|packageName|fetch\(/i);});
