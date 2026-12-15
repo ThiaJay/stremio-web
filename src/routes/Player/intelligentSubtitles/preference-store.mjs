@@ -35,6 +35,7 @@ const objectFromEntriesIntrinsic = Object.fromEntries;
 const objectGetOwnPropertyDescriptorsIntrinsic = Object.getOwnPropertyDescriptors;
 const objectGetPrototypeOfIntrinsic = Object.getPrototypeOf;
 const objectHasOwnIntrinsic = Function.prototype.call.bind(Object.prototype.hasOwnProperty);
+const objectKeysIntrinsic = Object.keys;
 const reflectOwnKeysIntrinsic = Reflect.ownKeys;
 const stringPadStartIntrinsic = Function.prototype.call.bind(String.prototype.padStart);
 const mapFrom = (entries) => new MapConstructor(entries);
@@ -60,8 +61,16 @@ const snapshotRequest = (value, allowedKeys, requiredKeys) => {
         return null;
     }
 };
-const exactKeys = (value, keys) => value && typeof value === 'object' &&
-    !Array.isArray(value) && Object.keys(value).sort().join('\0') === [...keys].sort().join('\0');
+const exactKeys = (value, keys) => {
+    try {
+        if (!value || typeof value !== 'object' || arrayIsArrayIntrinsic(value)) return false;
+        const actual = objectKeysIntrinsic(value);
+        return actual.length === keys.length &&
+            arrayEveryIntrinsic(keys, (key) => arrayIncludesIntrinsic(actual, key));
+    } catch {
+        return false;
+    }
+};
 const hasStorage = (storage) => {
     try {
         return Boolean(storage &&

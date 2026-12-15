@@ -270,6 +270,39 @@ test('corrupt, injected and oversized receipts are rejected without replacement'
   }
 });
 
+test('stored envelope exact-key checks ignore post-import Object.keys replacement', async () => {
+  const {
+    recordExplicitLocalChoice, loadStoredPreference, PREFERENCE_RECEIPT_KEY,
+  } = await fresh();
+  const storage = memoryStorage();
+  assert.ok(recordExplicitLocalChoice({
+    storage, randomBytes: entropy(), sessionPreference: enabled,
+    globalLanguage: 'eng', surface: 'first-run',
+  }));
+  const injected = JSON.parse(storage.snapshot()[PREFERENCE_RECEIPT_KEY]);
+  injected.account = true;
+  const injectedRaw = JSON.stringify(injected);
+  storage.setItem(PREFERENCE_RECEIPT_KEY, injectedRaw);
+  const originalKeys = Object.keys;
+  let replacementCalls = 0;
+  Object.keys = (value) => {
+    if (value && value.account === true) {
+      replacementCalls += 1;
+      return ['schemaVersion', 'scope', 'receipt'];
+    }
+    return originalKeys(value);
+  };
+  try {
+    assert.equal(loadStoredPreference({
+      storage, sessionPreference: enabled, globalLanguage: 'eng',
+    }), null);
+  } finally {
+    Object.keys = originalKeys;
+  }
+  assert.equal(replacementCalls, 0);
+  assert.equal(storage.snapshot()[PREFERENCE_RECEIPT_KEY], injectedRaw);
+});
+
 test('revision overflow fails closed without replacing stored evidence', async () => {
   const {
     recordExplicitLocalChoice, INSTALLATION_DIGEST_KEY,
