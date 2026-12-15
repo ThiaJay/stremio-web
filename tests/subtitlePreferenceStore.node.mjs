@@ -567,6 +567,44 @@ test('receipt write refusal restores a newly created identity', async () => {
   assert.deepEqual(storage.snapshot(), {});
 });
 
+test('post-import array iterator replacement cannot redirect rollback writes', async () => {
+  const {
+    recordExplicitLocalChoice, INSTALLATION_DIGEST_KEY, PREFERENCE_RECEIPT_KEY,
+  } = await fresh();
+  const storage = memoryStorage({ unrelated: 'keep' });
+  const bytes = digestBytes(validInstallationDigest);
+  const originalSet = storage.setItem;
+  storage.setItem = (key, value) => {
+    if (key === PREFERENCE_RECEIPT_KEY) throw new Error('quota');
+    originalSet.call(storage, key, value);
+  };
+  const originalIterator = Array.prototype[Symbol.iterator];
+  const iterations = new WeakMap();
+  let redirectedRollbackIterations = 0;
+  Array.prototype[Symbol.iterator] = function* () {
+    const count = (iterations.get(this) || 0) + 1;
+    iterations.set(this, count);
+    if (this.length === 3 && this[0]?.[0] === INSTALLATION_DIGEST_KEY && count === 2) {
+      redirectedRollbackIterations += 1;
+      yield ['unrelated', null];
+      return;
+    }
+    for (let index = 0; index < this.length; index += 1) yield this[index];
+  };
+  try {
+    assert.equal(recordExplicitLocalChoice({
+      storage,
+      randomBytes: (length) => bytes.slice(0, length),
+      sessionPreference: enabled,
+      surface: 'first-run',
+    }), null);
+  } finally {
+    Array.prototype[Symbol.iterator] = originalIterator;
+  }
+  assert.equal(redirectedRollbackIterations, 0);
+  assert.deepEqual(storage.snapshot(), { unrelated: 'keep' });
+});
+
 test('unknown immediate receipt readback drift is never overwritten by rollback', async () => {
   const {
     recordExplicitLocalChoice, INSTALLATION_DIGEST_KEY,

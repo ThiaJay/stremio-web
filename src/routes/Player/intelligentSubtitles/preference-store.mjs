@@ -20,7 +20,6 @@ const RECEIPT_KEYS = [
     'schemaVersion', 'kind', 'installationDigest', 'preferenceRevision',
     'surface', 'choice', 'binding',
 ];
-const MapConstructor = Map;
 const Uint8ArrayConstructor = Uint8Array;
 const ObjectPrototype = Object.prototype;
 const arrayIsArrayIntrinsic = Array.isArray;
@@ -31,8 +30,6 @@ const arrayMapIntrinsic = Function.prototype.call.bind(Array.prototype.map);
 const arraySomeIntrinsic = Function.prototype.call.bind(Array.prototype.some);
 const jsonParseIntrinsic = JSON.parse;
 const jsonStringifyIntrinsic = JSON.stringify;
-const mapGetIntrinsic = Function.prototype.call.bind(Map.prototype.get);
-const mapHasIntrinsic = Function.prototype.call.bind(Map.prototype.has);
 const numberFromIntrinsic = Number;
 const numberIsSafeIntegerIntrinsic = Number.isSafeInteger;
 const numberMaxSafeInteger = Number.MAX_SAFE_INTEGER;
@@ -52,9 +49,6 @@ const typedArrayByteLengthGetter = objectGetOwnPropertyDescriptorIntrinsic(
     objectGetPrototypeOfIntrinsic(Uint8ArrayConstructor.prototype), 'byteLength',
 ).get;
 const typedArrayByteLengthIntrinsic = Function.prototype.call.bind(typedArrayByteLengthGetter);
-const mapFrom = (entries) => new MapConstructor(entries);
-const mapGet = (map, key) => mapGetIntrinsic(map, key);
-const mapHas = (map, key) => mapHasIntrinsic(map, key);
 const own = (value, key) => objectHasOwnIntrinsic(value || {}, key);
 const snapshotRequest = (value, allowedKeys, requiredKeys) => {
     try {
@@ -131,18 +125,35 @@ const bytesToDigest = (bytes) => {
 // and must never be overwritten by rollback.
 const restore = (storage, snapshots, transactionWrites = []) => {
     try {
-        const originals = mapFrom(snapshots);
-        const written = mapFrom(transactionWrites);
-        const current = arrayMapIntrinsic(snapshots, ([key]) => [key, safeGet(storage, key)]);
-        if (arraySomeIntrinsic(current, ([, raw]) => raw === undefined) ||
-                arraySomeIntrinsic(current, ([key, raw]) =>
-                    raw !== mapGet(originals, key) &&
-                (!mapHas(written, key) || raw !== mapGet(written, key)))) return false;
-        for (const [key, raw] of snapshots) {
+        const current = [];
+        for (let index = 0; index < snapshots.length; index += 1) {
+            current[index] = safeGet(storage, snapshots[index][0]);
+        }
+        for (let index = 0; index < snapshots.length; index += 1) {
+            const key = snapshots[index][0];
+            const raw = current[index];
+            if (raw === undefined) return false;
+            if (raw !== snapshots[index][1]) {
+                let matched = false;
+                for (let writeIndex = 0; writeIndex < transactionWrites.length; writeIndex += 1) {
+                    if (transactionWrites[writeIndex][0] === key) {
+                        matched = raw === transactionWrites[writeIndex][1];
+                        break;
+                    }
+                }
+                if (!matched) return false;
+            }
+        }
+        for (let index = 0; index < snapshots.length; index += 1) {
+            const key = snapshots[index][0];
+            const raw = snapshots[index][1];
             if (raw === null) storage.removeItem(key);
             else storage.setItem(key, raw);
         }
-        return arrayEveryIntrinsic(snapshots, ([key, raw]) => safeGet(storage, key) === raw);
+        for (let index = 0; index < snapshots.length; index += 1) {
+            if (safeGet(storage, snapshots[index][0]) !== snapshots[index][1]) return false;
+        }
+        return true;
     } catch {
         return false;
     }
