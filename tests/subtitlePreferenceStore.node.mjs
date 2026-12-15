@@ -273,6 +273,40 @@ test('revision marker serialization ignores post-import String replacement', asy
   );
 });
 
+test('receipt serialization ignores post-import JSON.stringify replacement', async () => {
+  const {
+    recordExplicitLocalChoice, loadStoredPreference,
+    INSTALLATION_DIGEST_KEY, PREFERENCE_RECEIPT_KEY, PREFERENCE_REVISION_KEY,
+  } = await fresh();
+  const storage = memoryStorage();
+  const nativeStringify = JSON.stringify;
+  let replacementCalls = 0;
+  let promoted;
+  JSON.stringify = () => {
+    replacementCalls += 1;
+    throw new Error('post-import stringify replacement must not run');
+  };
+  try {
+    promoted = recordExplicitLocalChoice({
+      storage, randomBytes: entropy(), sessionPreference: enabled,
+      globalLanguage: 'eng', surface: 'first-run',
+    });
+  } finally {
+    JSON.stringify = nativeStringify;
+  }
+
+  const durable = storage.snapshot();
+  assert.equal(replacementCalls, 0);
+  assert.equal(promoted.preferenceRevision, 1);
+  assert.equal(durable[INSTALLATION_DIGEST_KEY], validInstallationDigest);
+  assert.equal(durable[PREFERENCE_REVISION_KEY], '1');
+  assert.equal(nativeStringify(JSON.parse(durable[PREFERENCE_RECEIPT_KEY])), durable[PREFERENCE_RECEIPT_KEY]);
+  assert.deepEqual(
+    loadStoredPreference({ storage, sessionPreference: enabled, globalLanguage: 'eng' }),
+    promoted,
+  );
+});
+
 test('explicit Off remains authoritative and is never converted into consent', async () => {
   const { recordExplicitLocalChoice } = await fresh();
   const storage = memoryStorage();

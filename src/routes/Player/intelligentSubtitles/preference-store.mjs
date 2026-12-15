@@ -28,6 +28,7 @@ const arrayJoinIntrinsic = Function.prototype.call.bind(Array.prototype.join);
 const arrayMapIntrinsic = Function.prototype.call.bind(Array.prototype.map);
 const arraySomeIntrinsic = Function.prototype.call.bind(Array.prototype.some);
 const jsonParseIntrinsic = JSON.parse;
+const jsonStringifyIntrinsic = JSON.stringify;
 const mapGetIntrinsic = Function.prototype.call.bind(Map.prototype.get);
 const mapHasIntrinsic = Function.prototype.call.bind(Map.prototype.has);
 const numberToStringIntrinsic = Function.prototype.call.bind(Number.prototype.toString);
@@ -283,12 +284,18 @@ export function recordExplicitLocalChoice(input = {}) {
         rollbackDigest();
         return null;
     }
-    const raw = JSON.stringify({
-        schemaVersion: 1,
-        scope: 'installation-local',
-        receipt,
-    });
-    if (raw.length > MAX_RECEIPT_BYTES) {
+    let raw;
+    try {
+        raw = jsonStringifyIntrinsic({
+            schemaVersion: 1,
+            scope: 'installation-local',
+            receipt,
+        });
+    } catch {
+        rollbackDigest();
+        return null;
+    }
+    if (typeof raw !== 'string' || raw.length > MAX_RECEIPT_BYTES) {
         rollbackDigest();
         return null;
     }
