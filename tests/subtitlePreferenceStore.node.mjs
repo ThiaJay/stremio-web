@@ -823,6 +823,35 @@ test('late concurrent receipt drift rejects promotion without restoring stale ev
   assert.equal(storage.snapshot()[PREFERENCE_RECEIPT_KEY], concurrentReceipt);
 });
 
+test('rollback preserves receipt drift introduced while an earlier key is restored', async () => {
+  const {
+    recordExplicitLocalChoice, INSTALLATION_DIGEST_KEY, PREFERENCE_RECEIPT_KEY,
+  } = await fresh();
+  const storage = memoryStorage();
+  const originalRemove = storage.removeItem.bind(storage);
+  const originalSet = storage.setItem.bind(storage);
+  const concurrentReceipt = '{"concurrent":"during-rollback"}';
+  let injected = false;
+  storage.setItem = (key, value) => {
+    if (key === PREFERENCE_RECEIPT_KEY) throw new Error('force receipt write failure');
+    originalSet(key, value);
+  };
+  storage.removeItem = (key) => {
+    originalRemove(key);
+    if (!injected && key === INSTALLATION_DIGEST_KEY) {
+      injected = true;
+      originalSet(PREFERENCE_RECEIPT_KEY, concurrentReceipt);
+    }
+  };
+
+  assert.equal(recordExplicitLocalChoice({
+    storage, randomBytes: entropy(), sessionPreference: enabled,
+    globalLanguage: 'eng', surface: 'first-run',
+  }), null);
+  assert.equal(injected, true);
+  assert.equal(storage.snapshot()[PREFERENCE_RECEIPT_KEY], concurrentReceipt);
+});
+
 test('post-import Map replacement cannot disguise concurrent receipt drift during rollback', async () => {
   const module = await fresh();
   const {

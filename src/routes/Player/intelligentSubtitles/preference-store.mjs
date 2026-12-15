@@ -123,6 +123,19 @@ const bytesToDigest = (bytes) => {
 // Restore only when every key still contains either its original value or a
 // value written by this transaction. Unknown drift belongs to another writer
 // and must never be overwritten by rollback.
+const canRestoreValue = (key, raw, original, transactionWrites) => {
+    if (raw === undefined) return false;
+    if (raw === original) return true;
+    let writeIndex = 0;
+    while (writeIndex < transactionWrites.length) {
+        if (transactionWrites[writeIndex][0] === key) {
+            return raw === transactionWrites[writeIndex][1];
+        }
+        writeIndex += 1;
+    }
+    return false;
+};
+
 const restore = (storage, snapshots, transactionWrites = []) => {
     try {
         const current = [];
@@ -135,25 +148,19 @@ const restore = (storage, snapshots, transactionWrites = []) => {
         while (index < snapshots.length) {
             const key = snapshots[index][0];
             const raw = current[index];
-            if (raw === undefined) return false;
-            if (raw !== snapshots[index][1]) {
-                let matched = false;
-                let writeIndex = 0;
-                while (writeIndex < transactionWrites.length) {
-                    if (transactionWrites[writeIndex][0] === key) {
-                        matched = raw === transactionWrites[writeIndex][1];
-                        break;
-                    }
-                    writeIndex += 1;
-                }
-                if (!matched) return false;
-            }
+            if (!canRestoreValue(key, raw, snapshots[index][1], transactionWrites)) return false;
             index += 1;
         }
         index = 0;
         while (index < snapshots.length) {
             const key = snapshots[index][0];
             const raw = snapshots[index][1];
+            // A storage implementation can expose a later writer while an
+            // earlier key is being restored. Revalidate at the mutation edge
+            // so rollback never deletes or replaces that newer evidence.
+            if (!canRestoreValue(
+                key, safeGet(storage, key), raw, transactionWrites,
+            )) return false;
             if (raw === null) storage.removeItem(key);
             else storage.setItem(key, raw);
             index += 1;
@@ -400,3 +407,4 @@ export function recordExplicitLocalChoice(input = {}) {
     }
     return promoted;
 }
+
