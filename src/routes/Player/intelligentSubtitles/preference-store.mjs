@@ -12,6 +12,7 @@ export const PREFERENCE_RECEIPT_KEY = 'stremio-enhanced.subtitle-provenance.rece
 export const PREFERENCE_REVISION_KEY = 'stremio-enhanced.subtitle-provenance.revision.v1';
 
 const DIGEST = /^[0-9a-f]{64}$/;
+const REVISION = /^[1-9][0-9]*$/;
 const MAX_RECEIPT_BYTES = 4096;
 const validSurface = (value) => value === 'first-run' || value === 'subtitle-settings';
 const ENVELOPE_KEYS = ['schemaVersion', 'scope', 'receipt'];
@@ -31,6 +32,9 @@ const jsonParseIntrinsic = JSON.parse;
 const jsonStringifyIntrinsic = JSON.stringify;
 const mapGetIntrinsic = Function.prototype.call.bind(Map.prototype.get);
 const mapHasIntrinsic = Function.prototype.call.bind(Map.prototype.has);
+const numberFromIntrinsic = Number;
+const numberIsSafeIntegerIntrinsic = Number.isSafeInteger;
+const numberMaxSafeInteger = Number.MAX_SAFE_INTEGER;
 const numberToStringIntrinsic = Function.prototype.call.bind(Number.prototype.toString);
 const objectFreezeIntrinsic = Object.freeze;
 const objectFromEntriesIntrinsic = Object.fromEntries;
@@ -39,6 +43,7 @@ const objectGetPrototypeOfIntrinsic = Object.getPrototypeOf;
 const objectHasOwnIntrinsic = Function.prototype.call.bind(Object.prototype.hasOwnProperty);
 const objectKeysIntrinsic = Object.keys;
 const reflectOwnKeysIntrinsic = Reflect.ownKeys;
+const regExpTestIntrinsic = Function.prototype.call.bind(RegExp.prototype.test);
 const stringFromIntrinsic = String;
 const stringPadStartIntrinsic = Function.prototype.call.bind(String.prototype.padStart);
 const mapFrom = (entries) => new MapConstructor(entries);
@@ -93,9 +98,10 @@ const safeGet = (storage, key) => {
     }
 };
 const parseRevision = (value) => {
-    if (typeof value !== 'string' || !/^[1-9][0-9]*$/.test(value)) return null;
-    const parsed = Number(value);
-    return Number.isSafeInteger(parsed) && stringFromIntrinsic(parsed) === value ? parsed : null;
+    if (typeof value !== 'string' || !regExpTestIntrinsic(REVISION, value)) return null;
+    const parsed = numberFromIntrinsic(value);
+    return numberIsSafeIntegerIntrinsic(parsed) &&
+        stringFromIntrinsic(parsed) === value ? parsed : null;
 };
 
 const bytesToDigest = (bytes) => {
@@ -138,7 +144,7 @@ const parseEnvelope = (raw, installationDigest) => {
             envelope.scope !== 'installation-local' || !exactKeys(envelope.receipt, RECEIPT_KEYS)) return null;
     const receipt = envelope.receipt;
     if (receipt.kind !== 'explicit-local-choice' || receipt.installationDigest !== installationDigest ||
-            !Number.isSafeInteger(receipt.preferenceRevision) || receipt.preferenceRevision < 1) return null;
+            !numberIsSafeIntegerIntrinsic(receipt.preferenceRevision) || receipt.preferenceRevision < 1) return null;
     const sessionPreference = {
         enabled: receipt.binding?.sessionEnabled,
         language: receipt.binding?.sessionLanguage,
@@ -158,7 +164,7 @@ const acquireInstallationDigest = (storage, randomBytes) => {
     if (!hasStorage(storage)) return null;
     const before = safeGet(storage, INSTALLATION_DIGEST_KEY);
     if (before === undefined) return null;
-    if (before !== null) return DIGEST.test(before) ?
+    if (before !== null) return regExpTestIntrinsic(DIGEST, before) ?
         objectFreezeIntrinsic({ digest: before, created: false }) : null;
     if (typeof randomBytes !== 'function') return null;
     let generated;
@@ -199,7 +205,7 @@ export function loadStoredPreference(input = {}) {
     const { storage, sessionPreference, globalLanguage } = request;
     if (!hasStorage(storage)) return null;
     const installationDigest = safeGet(storage, INSTALLATION_DIGEST_KEY);
-    if (!DIGEST.test(installationDigest || '')) return null;
+    if (!regExpTestIntrinsic(DIGEST, installationDigest || '')) return null;
     const revisionRaw = safeGet(storage, PREFERENCE_REVISION_KEY);
     const preferenceRevision = parseRevision(revisionRaw);
     if (preferenceRevision === null) return null;
@@ -263,7 +269,7 @@ export function recordExplicitLocalChoice(input = {}) {
         return null;
     }
     const currentRevision = previousRevision || 0;
-    if (currentRevision >= Number.MAX_SAFE_INTEGER) {
+    if (currentRevision >= numberMaxSafeInteger) {
         rollbackDigest();
         return null;
     }

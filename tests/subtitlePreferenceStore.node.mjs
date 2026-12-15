@@ -342,6 +342,55 @@ test('store identity and envelope freezing ignore post-import Object.freeze repl
   assert.ok(durable[PREFERENCE_RECEIPT_KEY]);
 });
 
+test('store numeric and pattern validation ignore post-import intrinsic replacement', async () => {
+  const {
+    recordExplicitLocalChoice, loadStoredPreference,
+    INSTALLATION_DIGEST_KEY, PREFERENCE_RECEIPT_KEY, PREFERENCE_REVISION_KEY,
+  } = await fresh();
+  const storage = memoryStorage();
+  const stableDigestBytes = digestBytes(validInstallationDigest);
+  const randomBytes = (length) => stableDigestBytes.slice(0, length);
+  const nativeNumber = globalThis.Number;
+  const nativeRegExpTest = RegExp.prototype.test;
+  let replacementCalls = 0;
+  let promoted;
+  let loaded;
+  const replacementNumber = () => {
+    replacementCalls += 1;
+    throw new Error('post-import Number replacement must not run');
+  };
+  replacementNumber.isSafeInteger = () => {
+    replacementCalls += 1;
+    throw new Error('post-import safe-integer replacement must not run');
+  };
+  replacementNumber.MAX_SAFE_INTEGER = 0;
+  globalThis.Number = replacementNumber;
+  RegExp.prototype.test = () => {
+    replacementCalls += 1;
+    throw new Error('post-import pattern replacement must not run');
+  };
+  try {
+    promoted = recordExplicitLocalChoice({
+      storage, randomBytes, sessionPreference: enabled,
+      globalLanguage: 'eng', surface: 'first-run',
+    });
+    loaded = loadStoredPreference({
+      storage, sessionPreference: enabled, globalLanguage: 'eng',
+    });
+  } finally {
+    globalThis.Number = nativeNumber;
+    RegExp.prototype.test = nativeRegExpTest;
+  }
+
+  const durable = storage.snapshot();
+  assert.equal(replacementCalls, 0);
+  assert.equal(promoted.preferenceRevision, 1);
+  assert.deepEqual(loaded, promoted);
+  assert.equal(durable[INSTALLATION_DIGEST_KEY], validInstallationDigest);
+  assert.equal(durable[PREFERENCE_REVISION_KEY], '1');
+  assert.ok(durable[PREFERENCE_RECEIPT_KEY]);
+});
+
 test('explicit Off remains authoritative and is never converted into consent', async () => {
   const { recordExplicitLocalChoice } = await fresh();
   const storage = memoryStorage();
