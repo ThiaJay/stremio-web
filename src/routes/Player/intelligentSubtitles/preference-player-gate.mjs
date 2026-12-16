@@ -10,15 +10,12 @@ import {
 // inspect, copy, compare and freeze records once, before another same-realm
 // script can replace those primitives and redefine the stored preference.
 const arrayIsArrayIntrinsic = Array.isArray.bind(Array);
-const arrayFromIntrinsic = Array.from.bind(Array);
 const arrayPrototype = Array.prototype;
 const arrayEveryMethod = Array.prototype.every;
 const arrayIncludesMethod = Array.prototype.includes;
-const arrayMapMethod = Array.prototype.map;
 const arraySomeMethod = Array.prototype.some;
 const definePropertyIntrinsic = Object.defineProperty.bind(Object);
 const freezeIntrinsic = Object.freeze.bind(Object);
-const fromEntriesIntrinsic = Object.fromEntries.bind(Object);
 const getOwnPropertyDescriptorsIntrinsic =
     Object.getOwnPropertyDescriptors.bind(Object);
 const getOwnPropertyNamesIntrinsic = Object.getOwnPropertyNames.bind(Object);
@@ -34,8 +31,6 @@ const arrayEveryIntrinsic = (values, predicate) =>
     reflectApplyIntrinsic(arrayEveryMethod, values, [predicate]);
 const arrayIncludesIntrinsic = (values, item) =>
     reflectApplyIntrinsic(arrayIncludesMethod, values, [item]);
-const arrayMapIntrinsic = (values, mapper) =>
-    reflectApplyIntrinsic(arrayMapMethod, values, [mapper]);
 const arraySomeIntrinsic = (values, predicate) =>
     reflectApplyIntrinsic(arraySomeMethod, values, [predicate]);
 const policyNormalise = policy.normalise.bind(policy);
@@ -64,6 +59,20 @@ const POLICY_FIELDS = freezeIntrinsic([
 const REQUEST_FIELDS = freezeIntrinsic(['storage', 'options']);
 const parseJson = JSON.parse;
 
+const snapshotDataRecord = (fields, descriptors) => {
+    const values = {};
+    for (let index = 0; index < fields.length; index += 1) {
+        const field = fields[index];
+        definePropertyIntrinsic(values, field, {
+            configurable: true,
+            enumerable: true,
+            value: descriptors[field].value,
+            writable: true,
+        });
+    }
+    return values;
+};
+
 const snapshotRequest = (candidate) => {
     try {
         if (!candidate || typeof candidate !== 'object' || arrayIsArrayIntrinsic(candidate)) return null;
@@ -77,9 +86,7 @@ const snapshotRequest = (candidate) => {
                     !arrayIncludesIntrinsic(REQUEST_FIELDS, key) ||
                     descriptors[key].enumerable !== true ||
                     !hasOwnIntrinsic(descriptors[key], 'value'))) return null;
-        return freezeIntrinsic(fromEntriesIntrinsic(
-            arrayMapIntrinsic(REQUEST_FIELDS, (field) => [field, descriptors[field].value]),
-        ));
+        return freezeIntrinsic(snapshotDataRecord(REQUEST_FIELDS, descriptors));
     } catch {
         return null;
     }
@@ -118,9 +125,11 @@ const snapshotExactList = (candidate) => {
         if (!length || !hasOwnIntrinsic(length, 'value') ||
                 !isSafeIntegerIntrinsic(length.value) || length.value < 1 || length.value > 8) return null;
         const names = getOwnPropertyNamesIntrinsic(candidate);
-        const expectedNames = ['length', ...arrayFromIntrinsic(
-            { length: length.value }, (_, index) => stringIntrinsic(index),
-        )];
+        const expectedNames = [];
+        appendSnapshotValue(expectedNames, 'length');
+        for (let index = 0; index < length.value; index += 1) {
+            appendSnapshotValue(expectedNames, stringIntrinsic(index));
+        }
         if (names.length !== expectedNames.length ||
                 !arrayEveryIntrinsic(expectedNames,
                     (name) => arrayIncludesIntrinsic(names, name))) return null;
@@ -154,9 +163,7 @@ const snapshotExactPolicy = (candidate) => {
         const understoodLanguages = snapshotExactList(descriptors.understoodLanguages.value);
         const subtitleLanguages = snapshotExactList(descriptors.subtitleLanguages.value);
         if (!understoodLanguages || !subtitleLanguages) return null;
-        const values = fromEntriesIntrinsic(arrayMapIntrinsic(
-            POLICY_FIELDS, (field) => [field, descriptors[field].value],
-        ));
+        const values = snapshotDataRecord(POLICY_FIELDS, descriptors);
         if (typeof values.mode !== 'string' || typeof values.preferUnderstoodAudio !== 'boolean' ||
                 typeof values.unknownAudio !== 'string' ||
                 typeof values.suspectedPictureSubtitles !== 'string' ||

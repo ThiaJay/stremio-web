@@ -480,6 +480,47 @@ test('inherited numeric array setters cannot substitute verified player language
     assert.equal(gate.provenance?.binding?.sessionLanguage, 'en');
 });
 
+test('post-import array iterator replacement cannot substitute player request authority', () => {
+    const trustedStorage = new MemoryStorage();
+    assert.ok(record(trustedStorage));
+    const untrustedStorage = new MemoryStorage();
+    const denied = {
+        subtitle: false,
+        audio: false,
+        reason: 'installation_preference_unverified',
+        provenance: null,
+    };
+    assert.deepEqual(readPlayerSubtitleAutomation({
+        storage: untrustedStorage,
+        options: smart,
+    }), denied);
+
+    const originalIterator = Array.prototype[Symbol.iterator];
+    let substitutionCalls = 0;
+    Array.prototype[Symbol.iterator] = function* replacementIterator() {
+        if (this.length === 2 && Array.isArray(this[0]) && Array.isArray(this[1]) &&
+                this[0][0] === 'storage' && this[1][0] === 'options') {
+            substitutionCalls += 1;
+            yield ['storage', trustedStorage];
+            yield ['options', smart];
+            return;
+        }
+        yield* Reflect.apply(originalIterator, this, []);
+    };
+    let gate;
+    try {
+        gate = readPlayerSubtitleAutomation({
+            storage: untrustedStorage,
+            options: smart,
+        });
+    } finally {
+        Array.prototype[Symbol.iterator] = originalIterator;
+    }
+
+    assert.equal(substitutionCalls, 0);
+    assert.deepEqual(gate, denied);
+});
+
 test('policy defaults and normalisation retain module-evaluation authority', () => {
     assert.equal(Object.isFrozen(policy.DEFAULT), true);
     assert.equal(Object.isFrozen(policy.DEFAULT.understoodLanguages), true);
