@@ -61,7 +61,8 @@ const parseJson = JSON.parse;
 
 const snapshotDataRecord = (fields, descriptors) => {
     const values = {};
-    for (let index = 0; index < fields.length; index += 1) {
+    let index = 0;
+    while (index < fields.length) {
         const field = fields[index];
         definePropertyIntrinsic(values, field, {
             configurable: true,
@@ -69,6 +70,7 @@ const snapshotDataRecord = (fields, descriptors) => {
             value: descriptors[field].value,
             writable: true,
         });
+        index += 1;
     }
     return values;
 };
