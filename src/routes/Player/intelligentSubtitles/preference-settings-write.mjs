@@ -18,6 +18,12 @@ const REQUEST_KEYS = [
 ];
 const objectFreezeIntrinsic = Object.freeze;
 const objectGetOwnPropertyDescriptorsIntrinsic = Object.getOwnPropertyDescriptors;
+const objectGetPrototypeOfIntrinsic = Object.getPrototypeOf;
+const reflectOwnKeysIntrinsic = Reflect.ownKeys;
+const objectFromEntriesIntrinsic = Object.fromEntries;
+const arrayIsArrayIntrinsic = Array.isArray;
+const numberIsSafeIntegerIntrinsic = Number.isSafeInteger;
+const objectHasOwnIntrinsic = Object.hasOwn;
 const MapConstructor = Map;
 const mapGetIntrinsic = Function.prototype.call.bind(Map.prototype.get);
 const mapHasIntrinsic = Function.prototype.call.bind(Map.prototype.has);
@@ -45,26 +51,26 @@ const CONTROLS = objectFreezeIntrinsic({
 const own = (value, key) => Object.prototype.hasOwnProperty.call(value || {}, key);
 const dataRecord = (value, keys) => {
     try {
-        if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-        const prototype = Object.getPrototypeOf(value);
+        if (!value || typeof value !== 'object' || arrayIsArrayIntrinsic(value)) return null;
+        const prototype = objectGetPrototypeOfIntrinsic(value);
         if (prototype !== Object.prototype && prototype !== null) return null;
         const descriptors = objectGetOwnPropertyDescriptorsIntrinsic(value);
-        const actual = Reflect.ownKeys(descriptors);
+        const actual = reflectOwnKeysIntrinsic(descriptors);
         if (actual.length !== keys.length || keys.some((key) => !actual.includes(key)) ||
                 actual.some((key) => typeof key !== 'string' || !keys.includes(key) ||
                     !descriptors[key].enumerable || !own(descriptors[key], 'value'))) return null;
-        return objectFreezeIntrinsic(Object.fromEntries(keys.map((key) => [key, descriptors[key].value])));
+        return objectFreezeIntrinsic(objectFromEntriesIntrinsic(keys.map((key) => [key, descriptors[key].value])));
     } catch {
         return null;
     }
 };
 const dataLanguageList = (value) => {
     try {
-        if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) return null;
+        if (!arrayIsArrayIntrinsic(value) || objectGetPrototypeOfIntrinsic(value) !== Array.prototype) return null;
         const descriptors = objectGetOwnPropertyDescriptorsIntrinsic(value);
-        const keys = Reflect.ownKeys(descriptors);
+        const keys = reflectOwnKeysIntrinsic(descriptors);
         const length = descriptors.length;
-        if (!length || !own(length, 'value') || !Number.isSafeInteger(length.value) ||
+        if (!length || !own(length, 'value') || !numberIsSafeIntegerIntrinsic(length.value) ||
                 length.value < 1 || length.value > 4 || keys.length !== length.value + 1 ||
                 keys.some((key) => typeof key !== 'string' ||
                     (key !== 'length' && !/^(0|[1-9][0-9]*)$/.test(key)))) return null;
@@ -185,7 +191,7 @@ export function commitSubtitleSettingsChoice(input = {}) {
     const event = dataRecord(localChoiceEvent, EVENT_KEYS);
     if (!hasStorage(storage) || !validOptions(current) || !validOptions(next) || !event ||
             event.surface !== 'subtitle-settings' ||
-            !Object.hasOwn(CONTROLS, event.control) ||
+            !objectHasOwnIntrinsic(CONTROLS, event.control) ||
             !onlyControlChanged(current, next, event.control) ||
             !same(optionValue(next, event.control), event.value)) {
         return rejected();
