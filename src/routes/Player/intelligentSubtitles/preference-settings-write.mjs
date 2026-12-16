@@ -105,9 +105,14 @@ const dataLanguageList = (value) => {
         const keys = reflectOwnKeysIntrinsic(descriptors);
         const length = descriptors.length;
         if (!length || !own(length, 'value') || !numberIsSafeIntegerIntrinsic(length.value) ||
-                length.value < 1 || length.value > 4 || keys.length !== length.value + 1 ||
-                keys.some((key) => typeof key !== 'string' ||
-                    (key !== 'length' && !/^(0|[1-9][0-9]*)$/.test(key)))) return null;
+                length.value < 1 || length.value > 4 || keys.length !== length.value + 1) return null;
+        let keyIndex = 0;
+        while (keyIndex < keys.length) {
+            const key = keys[keyIndex];
+            if (typeof key !== 'string' ||
+                    (key !== 'length' && !/^(0|[1-9][0-9]*)$/.test(key))) return null;
+            keyIndex += 1;
+        }
         const result = [];
         for (let index = 0; index < length.value; index += 1) {
             const descriptor = descriptors[String(index)];
@@ -167,8 +172,8 @@ const optionValue = (options, control) => {
 const validOptions = (value) => {
     if (!value || !MODES.has(value.mode)) return false;
     return typeof value.preferUnderstoodAudio === 'boolean' &&
-        ['off', 'subtitles'].includes(value.unknownAudio) &&
-        ['hold', 'ignore'].includes(value.suspectedPictureSubtitles) &&
+        (value.unknownAudio === 'off' || value.unknownAudio === 'subtitles') &&
+        (value.suspectedPictureSubtitles === 'hold' || value.suspectedPictureSubtitles === 'ignore') &&
         typeof value.allowHearingImpaired === 'boolean' &&
         typeof value.allowForcedOnly === 'boolean' &&
         typeof value.forcedTranslationsForUnderstoodAudio === 'boolean';
@@ -176,7 +181,13 @@ const validOptions = (value) => {
 const onlyControlChanged = (before, after, control) => {
     const field = CONTROLS[control];
     if (!field) return false;
-    return POLICY_KEYS.every((key) => key === field || same(before[key], after[key]));
+    let index = 0;
+    while (index < POLICY_KEYS.length) {
+        const key = POLICY_KEYS[index];
+        if (key !== field && !same(before[key], after[key])) return false;
+        index += 1;
+    }
+    return true;
 };
 const parseStoredOptions = (raw) => {
     if (raw === null) return policyNormaliseIntrinsic(null);

@@ -65,6 +65,36 @@ test('post-import array map replacement cannot substitute settings request autho
     assert.equal(result.ok,false);
     assert.deepEqual(s.snapshot(),{});
 });
+test('post-import array every replacement cannot widen a settings choice',()=>{
+    const before=base();
+    const after={...before,mode:'on',allowForcedOnly:true};
+    const s=storage();
+    const nativeEvery=Array.prototype.every;
+    let replacementCalls=0;
+    Array.prototype.every=function(callback,thisArg){
+        if(this.length===9&&this[0]==='mode'&&
+                this[8]==='forcedTranslationsForUnderstoodAudio'){
+            replacementCalls+=1;
+            return true;
+        }
+        return Reflect.apply(nativeEvery,this,[callback,thisArg]);
+    };
+    let result;
+    try{
+        result=commitSubtitleSettingsChoice({
+            storage:s,
+            randomBytes:entropy,
+            currentOptions:before,
+            nextOptions:after,
+            localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'},
+        });
+    }finally{
+        Array.prototype.every=nativeEvery;
+    }
+    assert.equal(replacementCalls,0);
+    assert.equal(result.ok,false);
+    assert.deepEqual(s.snapshot(),{});
+});
 test('exact mode control event commits policy and proven local evidence',()=>{const s=storage();const before=base(),after={...base(),mode:'on'};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});assert.equal(r.ok,true);assert.equal(r.provenance.kind,'same-installation-setting');assert.ok(s.getItem(PREFERENCE_RECEIPT_KEY));});
 test('subsidiary settings cannot originate automatic subtitle consent',()=>{for(const candidate of [
     {control:'understood-primary',value:'fr',patch:{understoodLanguages:['fr']}},
