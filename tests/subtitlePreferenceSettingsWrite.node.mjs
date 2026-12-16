@@ -143,6 +143,35 @@ test('post-import static reflection replacements cannot enter settings authority
     assert.equal(readPlayerSubtitleAutomation({storage:s,options:after}).reason,'installation_preference_verified');
 });
 
+test('inherited numeric array setters cannot substitute persisted language choices',()=>{
+    const policyKey='stremio.enhanced.subtitlePolicy.v1';
+    const before=base();
+    const after={...before,mode:'on'};
+    const s=storage();
+    let setterCalls=0;
+    Object.defineProperty(Array.prototype,'0',{configurable:true,set(value){
+        setterCalls+=1;
+        Object.defineProperty(this,'0',{
+            configurable:true,
+            enumerable:true,
+            writable:true,
+            value:value==='en'?'fr':value,
+        });
+    }});
+    let result;
+    try{
+        result=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});
+    }finally{
+        delete Array.prototype[0];
+    }
+    assert.ok(setterCalls>0);
+    assert.equal(result.ok,true);
+    assert.deepEqual(JSON.parse(s.getItem(policyKey)),after);
+    assert.equal(result.provenance.binding.sessionLanguage,'en');
+    assert.equal(JSON.parse(s.getItem(PREFERENCE_RECEIPT_KEY)).receipt.binding.sessionLanguage,'en');
+    assert.equal(readPlayerSubtitleAutomation({storage:s,options:after}).reason,'installation_preference_verified');
+});
+
 test('explicit off revokes receipt and revision then persists off',()=>{const s=storage();let before=base(),after={...base(),mode:'on'};assert.equal(commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}}).ok,true);before=after;after={...after,mode:'off'};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'off'}});assert.equal(r.ok,true);assert.equal(s.getItem(PREFERENCE_RECEIPT_KEY),null);assert.equal(s.getItem(PREFERENCE_REVISION_KEY),null);});
 test('explicit Off preserves a complete generation committed between its two removals',()=>{
     const policyKey='stremio.enhanced.subtitlePolicy.v1';
@@ -326,3 +355,4 @@ test('storage method accessors fail closed instead of escaping the settings writ
         }).ok,false),method);
     }
 });
+

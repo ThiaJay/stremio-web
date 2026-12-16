@@ -3,6 +3,7 @@
 // Local Stremio Enhanced preference and decision contract. No network, account
 // mutations, text recognition, stream substitution or subtitle downloads.
 const arrayIsArrayIntrinsic = Array.isArray;
+const objectDefinePropertyIntrinsic = Object.defineProperty.bind(Object);
 const STORAGE_KEY = 'stremio.enhanced.subtitlePolicy.v1';
 const MODE = Object.freeze(['smart', 'off', 'on', 'stremio']);
 const SUSPECTED = Object.freeze(['hold', 'ignore']);
@@ -18,6 +19,14 @@ const DEFAULT = Object.freeze({
     allowForcedOnly: false,
     forcedTranslationsForUnderstoodAudio: false,
 });
+const appendArrayValue = (values, value) => {
+    objectDefinePropertyIntrinsic(values, values.length, {
+        configurable: true,
+        enumerable: true,
+        value,
+        writable: true,
+    });
+};
 
 const nameMap = Object.freeze({
     english: 'en', french: 'fr', spanish: 'es', german: 'de', italian: 'it',
@@ -43,7 +52,7 @@ function languagesList(value, fallback) {
     const result = [];
     for (const item of value.slice(0, 8)) {
         const code = language(item);
-        if (code && !result.includes(code)) result.push(code);
+        if (code && !result.includes(code)) appendArrayValue(result, code);
         if (result.length >= 4) break;
     }
     return result.length ? result : [...fallback];
@@ -106,7 +115,7 @@ function chooseSubtitleTrack(embedded, extra, prefs) {
             const flags = trackFlags(track);
             if (flags.commentary || (flags.forced && !prefs.allowForcedOnly) ||
                 (flags.hearingImpaired && !prefs.allowHearingImpaired)) continue;
-            candidates.push({ source, id: track.id, lang: language(track.lang), flags });
+            appendArrayValue(candidates, { source, id: track.id, lang: language(track.lang), flags });
         }
     }
     for (const lang of prefs.subtitleLanguages) {
@@ -183,3 +192,4 @@ module.exports = {
     currentStorage, pictureEvidence, trackFlags, chooseSubtitleTrack,
     selectedAudioLanguage, preferredAudioTrack, forcedTranslationTrack, decide,
 };
+

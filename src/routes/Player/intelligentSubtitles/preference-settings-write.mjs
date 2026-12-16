@@ -17,6 +17,7 @@ const REQUEST_KEYS = [
     'storage', 'randomBytes', 'currentOptions', 'nextOptions', 'localChoiceEvent',
 ];
 const objectFreezeIntrinsic = Object.freeze;
+const objectDefinePropertyIntrinsic = Object.defineProperty.bind(Object);
 const objectGetOwnPropertyDescriptorsIntrinsic = Object.getOwnPropertyDescriptors;
 const objectGetPrototypeOfIntrinsic = Object.getPrototypeOf;
 const reflectOwnKeysIntrinsic = Reflect.ownKeys;
@@ -35,6 +36,14 @@ const jsonStringifyIntrinsic = JSON.stringify;
 const policyNormaliseIntrinsic = policy.normalise.bind(policy);
 const policyStorageKey = policy.STORAGE_KEY;
 const MODES = new Set(['smart', 'off', 'on', 'stremio']);
+const appendSnapshotValue = (values, value) => {
+    objectDefinePropertyIntrinsic(values, values.length, {
+        configurable: true,
+        enumerable: true,
+        value,
+        writable: true,
+    });
+};
 const CONTROLS = objectFreezeIntrinsic({
     'automatic-mode': 'mode',
     'understood-primary': 'understoodLanguages',
@@ -80,7 +89,7 @@ const dataLanguageList = (value) => {
             if (!descriptor || !descriptor.enumerable || !own(descriptor, 'value') ||
                     typeof descriptor.value !== 'string' ||
                     !/^[a-z]{2,3}$/.test(descriptor.value)) return null;
-            result.push(descriptor.value);
+            appendSnapshotValue(result, descriptor.value);
         }
         return objectFreezeIntrinsic(result);
     } catch {
@@ -330,3 +339,4 @@ export function commitSubtitleSettingsChoice(input = {}) {
     }
     return objectFreezeIntrinsic({ ok: true, provenance, rollbackVerified: true });
 }
+

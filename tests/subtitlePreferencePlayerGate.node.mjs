@@ -451,6 +451,35 @@ test('exact installation-local readback enables both bounded automation paths', 
     assert.equal(gate.provenance?.kind, 'same-installation-setting');
 });
 
+test('inherited numeric array setters cannot substitute verified player language snapshots', () => {
+    const storage = new MemoryStorage();
+    assert.ok(record(storage));
+    let setterCalls = 0;
+    Object.defineProperty(Array.prototype, '0', {
+        configurable: true,
+        set(value) {
+            setterCalls += 1;
+            Object.defineProperty(this, '0', {
+                configurable: true,
+                enumerable: true,
+                writable: true,
+                value: value === 'en' ? 'fr' : value,
+            });
+        },
+    });
+    let gate;
+    try {
+        gate = readPlayerSubtitleAutomation({ storage, options: smart });
+    } finally {
+        delete Array.prototype[0];
+    }
+    assert.equal(setterCalls, 0);
+    assert.equal(gate.subtitle, true);
+    assert.equal(gate.audio, true);
+    assert.equal(gate.reason, 'installation_preference_verified');
+    assert.equal(gate.provenance?.binding?.sessionLanguage, 'en');
+});
+
 test('Always On also requires the exact bound local receipt', () => {
     const options = { ...smart, mode: 'on' };
     const storage = new MemoryStorage();
@@ -737,5 +766,6 @@ test('both production player hooks consume the same gate and storage-key set', a
     assert.equal(PLAYER_PREFERENCE_EVENT, 'stremio-enhanced:subtitle-preference-stored-v1');
     assert.doesNotMatch(gateSource, /accountHydrat|fetch\(|XMLHttpRequest|WebSocket|device|package/i);
 });
+
 
 

@@ -15,8 +15,8 @@ const arrayPrototype = Array.prototype;
 const arrayEveryMethod = Array.prototype.every;
 const arrayIncludesMethod = Array.prototype.includes;
 const arrayMapMethod = Array.prototype.map;
-const arrayPushMethod = Array.prototype.push;
 const arraySomeMethod = Array.prototype.some;
+const definePropertyIntrinsic = Object.defineProperty.bind(Object);
 const freezeIntrinsic = Object.freeze.bind(Object);
 const fromEntriesIntrinsic = Object.fromEntries.bind(Object);
 const getOwnPropertyDescriptorsIntrinsic =
@@ -36,8 +36,6 @@ const arrayIncludesIntrinsic = (values, item) =>
     reflectApplyIntrinsic(arrayIncludesMethod, values, [item]);
 const arrayMapIntrinsic = (values, mapper) =>
     reflectApplyIntrinsic(arrayMapMethod, values, [mapper]);
-const arrayPushIntrinsic = (values, item) =>
-    reflectApplyIntrinsic(arrayPushMethod, values, [item]);
 const arraySomeIntrinsic = (values, predicate) =>
     reflectApplyIntrinsic(arraySomeMethod, values, [predicate]);
 const policyNormalise = policy.normalise.bind(policy);
@@ -91,6 +89,15 @@ const sameList = (left, right) => arrayIsArrayIntrinsic(left) && arrayIsArrayInt
     left.length === right.length &&
     arrayEveryIntrinsic(left, (value, index) => value === right[index]);
 
+const appendSnapshotValue = (values, value) => {
+    definePropertyIntrinsic(values, values.length, {
+        configurable: true,
+        enumerable: true,
+        value,
+        writable: true,
+    });
+};
+
 const samePolicy = (left, right) => left && right &&
     left.mode === right.mode &&
     sameList(left.understoodLanguages, right.understoodLanguages) &&
@@ -123,7 +130,7 @@ const snapshotExactList = (candidate) => {
             if (!descriptor || descriptor.enumerable !== true ||
                     !hasOwnIntrinsic(descriptor, 'value') ||
                     typeof descriptor.value !== 'string') return null;
-            arrayPushIntrinsic(values, descriptor.value);
+            appendSnapshotValue(values, descriptor.value);
         }
         return freezeIntrinsic(values);
     } catch {
@@ -276,4 +283,5 @@ export function readPlayerSubtitleAutomation(input = {}) {
         :
         result(false, false, 'installation_preference_unverified');
 }
+
 
