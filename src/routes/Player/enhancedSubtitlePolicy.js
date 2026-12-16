@@ -2,6 +2,7 @@
 
 // Local Stremio Enhanced preference and decision contract. No network, account
 // mutations, text recognition, stream substitution or subtitle downloads.
+const arrayIsArrayIntrinsic = Array.isArray;
 const STORAGE_KEY = 'stremio.enhanced.subtitlePolicy.v1';
 const MODE = Object.freeze(['smart', 'off', 'on', 'stremio']);
 const SUSPECTED = Object.freeze(['hold', 'ignore']);
@@ -38,7 +39,7 @@ function language(value) {
     } catch (_) { return null; }
 }
 function languagesList(value, fallback) {
-    if (!Array.isArray(value)) return [...fallback];
+    if (!arrayIsArrayIntrinsic(value)) return [...fallback];
     const result = [];
     for (const item of value.slice(0, 8)) {
         const code = language(item);
@@ -48,7 +49,7 @@ function languagesList(value, fallback) {
     return result.length ? result : [...fallback];
 }
 function normalise(raw) {
-    const src = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
+    const src = raw && typeof raw === 'object' && !arrayIsArrayIntrinsic(raw) ? raw : {};
     return {
         mode: MODE.includes(src.mode) ? src.mode : DEFAULT.mode,
         understoodLanguages: languagesList(src.understoodLanguages, DEFAULT.understoodLanguages),
@@ -100,7 +101,7 @@ function trackFlags(track) {
 function chooseSubtitleTrack(embedded, extra, prefs) {
     const candidates = [];
     for (const [source, tracks] of [['embedded', embedded], ['external', extra]]) {
-        for (const track of Array.isArray(tracks) ? tracks.slice(0, 300) : []) {
+        for (const track of arrayIsArrayIntrinsic(tracks) ? tracks.slice(0, 300) : []) {
             if (!track || typeof track.id !== 'string' || !track.id || !language(track.lang)) continue;
             const flags = trackFlags(track);
             if (flags.commentary || (flags.forced && !prefs.allowForcedOnly) ||
@@ -119,7 +120,7 @@ function chooseSubtitleTrack(embedded, extra, prefs) {
 function forcedTranslationTrack(embedded, extra, prefs) {
     for (const lang of prefs.subtitleLanguages) {
         for (const [source, tracks] of [['embedded', embedded], ['external', extra]]) {
-            const hit = (Array.isArray(tracks) ? tracks : []).find((t) =>
+            const hit = (arrayIsArrayIntrinsic(tracks) ? tracks : []).find((t) =>
                 typeof t?.id === 'string' && t.id && language(t.lang) === lang &&
                 trackFlags(t).forced && !trackFlags(t).commentary);
             if (hit) return { source, id: hit.id, language: lang };
@@ -128,7 +129,7 @@ function forcedTranslationTrack(embedded, extra, prefs) {
     return null;
 }
 function selectedAudioLanguage({ audioTracks, selectedAudioTrackId }) {
-    const tracks = Array.isArray(audioTracks) ? audioTracks : [];
+    const tracks = arrayIsArrayIntrinsic(audioTracks) ? audioTracks : [];
     const selected = tracks.find((t) => t?.id === selectedAudioTrackId);
     // A single enumerated track may be used only if no contradictory selection
     // exists. More than one without an actual selected ID is unknown.
@@ -138,7 +139,7 @@ function selectedAudioLanguage({ audioTracks, selectedAudioTrackId }) {
 }
 function preferredAudioTrack(audioTracks, selectedAudioTrackId, prefs, manualPreference = false) {
     if (manualPreference || !prefs.preferUnderstoodAudio || prefs.mode === 'stremio') return null;
-    const tracks = Array.isArray(audioTracks) ? audioTracks : [];
+    const tracks = arrayIsArrayIntrinsic(audioTracks) ? audioTracks : [];
     for (const lang of prefs.understoodLanguages) {
         const track = tracks.find((t) => typeof t?.id === 'string' && t.id && language(t.lang) === lang);
         if (track) return track;
