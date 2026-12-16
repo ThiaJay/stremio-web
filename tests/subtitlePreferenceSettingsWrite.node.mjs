@@ -69,6 +69,46 @@ test('hostile option and event records fail closed without accessor execution or
     }
     assert.equal(reads,0);
 });
+
+test('post-import descriptor replacement cannot execute option accessors or fabricate consent',()=>{
+    const before=base();
+    let accessorReads=0;
+    Object.defineProperty(before,'mode',{enumerable:true,get(){
+        accessorReads+=1;
+        return 'smart';
+    }});
+    const after={...base(),mode:'on'};
+    const s=storage();
+    const nativeDescriptors=Object.getOwnPropertyDescriptors;
+    let replacementCalls=0;
+    Object.getOwnPropertyDescriptors=(value)=>{
+        replacementCalls+=1;
+        const descriptors=nativeDescriptors(value);
+        for(const key of Reflect.ownKeys(descriptors)){
+            const descriptor=descriptors[key];
+            if(Object.prototype.hasOwnProperty.call(descriptor,'get')){
+                descriptors[key]={
+                    configurable:true,
+                    enumerable:descriptor.enumerable,
+                    writable:true,
+                    value:value[key],
+                };
+            }
+        }
+        return descriptors;
+    };
+    let result;
+    try{
+        result=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});
+    }finally{
+        Object.getOwnPropertyDescriptors=nativeDescriptors;
+    }
+    assert.equal(replacementCalls,0);
+    assert.equal(accessorReads,0);
+    assert.equal(result.ok,false);
+    assert.deepEqual(s.snapshot(),{});
+});
+
 test('explicit off revokes receipt and revision then persists off',()=>{const s=storage();let before=base(),after={...base(),mode:'on'};assert.equal(commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}}).ok,true);before=after;after={...after,mode:'off'};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'off'}});assert.equal(r.ok,true);assert.equal(s.getItem(PREFERENCE_RECEIPT_KEY),null);assert.equal(s.getItem(PREFERENCE_REVISION_KEY),null);});
 test('explicit Off preserves a complete generation committed between its two removals',()=>{
     const policyKey='stremio.enhanced.subtitlePolicy.v1';
