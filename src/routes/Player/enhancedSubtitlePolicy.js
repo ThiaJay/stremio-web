@@ -67,6 +67,8 @@ function language(value) {
 }
 function copyLanguageList(value) {
     const result = [];
+    // Indexed reads avoid resolving a replaceable Array iterator after load.
+    // eslint-disable-next-line @typescript-eslint/prefer-for-of
     for (let index = 0; index < value.length; index += 1) {
         appendArrayValue(result, value[index]);
     }
