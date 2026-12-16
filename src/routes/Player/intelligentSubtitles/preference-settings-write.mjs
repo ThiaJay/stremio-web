@@ -24,6 +24,8 @@ const mapGet = (map, key) => mapGetIntrinsic(map, key);
 const mapHas = (map, key) => mapHasIntrinsic(map, key);
 const jsonParseIntrinsic = JSON.parse;
 const jsonStringifyIntrinsic = JSON.stringify;
+const policyNormaliseIntrinsic = policy.normalise.bind(policy);
+const policyStorageKey = policy.STORAGE_KEY;
 const MODES = new Set(['smart', 'off', 'on', 'stremio']);
 const CONTROLS = Object.freeze({
     'automatic-mode': 'mode',
@@ -135,11 +137,11 @@ const onlyControlChanged = (before, after, control) => {
     return POLICY_KEYS.every((key) => key === field || same(before[key], after[key]));
 };
 const parseStoredOptions = (raw) => {
-    if (raw === null) return policy.normalise(null);
+    if (raw === null) return policyNormaliseIntrinsic(null);
     if (typeof raw !== 'string' || raw.length === 0 || raw.length > 4096) return null;
     try {
         const parsed = jsonParseIntrinsic(raw);
-        return validOptions(parsed) && same(policy.normalise(parsed), parsed) ? parsed : null;
+        return validOptions(parsed) && same(policyNormaliseIntrinsic(parsed), parsed) ? parsed : null;
     } catch {
         return null;
     }
@@ -188,7 +190,7 @@ export function commitSubtitleSettingsChoice(input = {}) {
     }
 
     const keys = [
-        policy.STORAGE_KEY, INSTALLATION_DIGEST_KEY,
+        policyStorageKey, INSTALLATION_DIGEST_KEY,
         PREFERENCE_RECEIPT_KEY, PREFERENCE_REVISION_KEY,
     ];
     const snapshots = keys.map((key) => [key, safeGet(storage, key)]);
@@ -196,10 +198,10 @@ export function commitSubtitleSettingsChoice(input = {}) {
     const storedOptions = parseStoredOptions(snapshots[0][1]);
     if (!storedOptions || !same(storedOptions, current) ||
             !snapshots.every(([key, raw]) => safeGet(storage, key) === raw)) return rejected();
-    const normalized = policy.normalise(next);
+    const normalized = policyNormaliseIntrinsic(next);
     if (!same(normalized, next)) return rejected();
     const policyRaw = jsonStringifyIntrinsic(normalized);
-    const policyWrite = [[policy.STORAGE_KEY, policyRaw]];
+    const policyWrite = [[policyStorageKey, policyRaw]];
     const fail = (writes = policyWrite) => rejected(restore(storage, snapshots, writes));
     const readTuple = () => keys.map((key) => [key, safeGet(storage, key)]);
     const tupleMatches = (tuple, expected) => tuple.every(([key, raw]) =>
@@ -218,25 +220,25 @@ export function commitSubtitleSettingsChoice(input = {}) {
     if (!tupleMatches(readTuple(), snapshotTuple)) return rejected();
 
     try {
-        storage.setItem(policy.STORAGE_KEY, policyRaw);
+        storage.setItem(policyStorageKey, policyRaw);
     } catch {
         return fail();
     }
-    const policyReadback = safeGet(storage, policy.STORAGE_KEY);
+    const policyReadback = safeGet(storage, policyStorageKey);
     if (policyReadback !== policyRaw) {
         return fail();
     }
 
     if (next.mode === 'off' || next.mode === 'stremio') {
         const transactionWrites = [
-            [policy.STORAGE_KEY, policyRaw],
+            [policyStorageKey, policyRaw],
             [PREFERENCE_RECEIPT_KEY, null],
             [PREFERENCE_REVISION_KEY, null],
         ];
         try {
             storage.removeItem(PREFERENCE_RECEIPT_KEY);
             const receiptRemoved = mapFrom([
-                [policy.STORAGE_KEY, policyRaw],
+                [policyStorageKey, policyRaw],
                 [INSTALLATION_DIGEST_KEY, snapshots[1][1]],
                 [PREFERENCE_RECEIPT_KEY, null],
                 [PREFERENCE_REVISION_KEY, snapshots[3][1]],
@@ -252,7 +254,7 @@ export function commitSubtitleSettingsChoice(input = {}) {
             return fail(transactionWrites);
         }
         const expected = mapFrom([
-            [policy.STORAGE_KEY, policyRaw],
+            [policyStorageKey, policyRaw],
             [INSTALLATION_DIGEST_KEY, snapshots[1][1]],
             [PREFERENCE_RECEIPT_KEY, null],
             [PREFERENCE_REVISION_KEY, null],
@@ -268,7 +270,7 @@ export function commitSubtitleSettingsChoice(input = {}) {
     // but only the automatic-mode control can originate that choice.
     if (event.control !== 'automatic-mode' && !priorProvenance) {
         const expected = mapFrom([
-            [policy.STORAGE_KEY, policyRaw],
+            [policyStorageKey, policyRaw],
             [INSTALLATION_DIGEST_KEY, snapshots[1][1]],
             [PREFERENCE_RECEIPT_KEY, snapshots[2][1]],
             [PREFERENCE_REVISION_KEY, snapshots[3][1]],
@@ -303,7 +305,7 @@ export function commitSubtitleSettingsChoice(input = {}) {
         },
     });
     const transactionWrites = [
-        [policy.STORAGE_KEY, policyRaw],
+        [policyStorageKey, policyRaw],
         [INSTALLATION_DIGEST_KEY, provenance.installationDigest],
         [PREFERENCE_RECEIPT_KEY, receiptRaw],
         [PREFERENCE_REVISION_KEY, String(provenance.preferenceRevision)],
