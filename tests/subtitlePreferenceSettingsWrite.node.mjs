@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {test} from 'node:test';
 import {readPlayerSubtitleAutomation} from '../src/routes/Player/intelligentSubtitles/preference-player-gate.mjs';
+import policy from '../src/routes/Player/enhancedSubtitlePolicy.js';
 import {commitSubtitleSettingsChoice} from '../src/routes/Player/intelligentSubtitles/preference-settings-write.mjs';
 import {INSTALLATION_DIGEST_KEY,PREFERENCE_RECEIPT_KEY,PREFERENCE_REVISION_KEY} from '../src/routes/Player/intelligentSubtitles/preference-store.mjs';
 const base=()=>({mode:'smart',understoodLanguages:['en'],subtitleLanguages:['en'],preferUnderstoodAudio:true,unknownAudio:'off',suspectedPictureSubtitles:'hold',allowHearingImpaired:false,allowForcedOnly:false,forcedTranslationsForUnderstoodAudio:false});
@@ -172,6 +173,27 @@ test('post-import JSON replacement cannot corrupt a durable accepted settings po
 test('language event rebinds evidence and increments the independent revision marker',()=>{const s=storage();let before=base(),after={...base(),mode:'on'};commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});before=after;after={...after,subtitleLanguages:['fr']};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:()=>{throw Error('reuse');},currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'subtitle-primary',value:'fr'}});assert.equal(r.ok,true);assert.equal(r.provenance.preferenceRevision,2);assert.equal(r.provenance.binding.sessionLanguage,'fr');assert.equal(s.getItem(PREFERENCE_REVISION_KEY),'2');});
 test('fresh automatic-mode choice upgrades valid pre-marker evidence',()=>{const s=storage();let before=base(),after={...before,mode:'on'};assert.equal(commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}}).ok,true);s.removeItem(PREFERENCE_REVISION_KEY);before=after;after={...after,mode:'smart'};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:()=>{throw Error('reuse');},currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'smart'}});assert.equal(r.ok,true);assert.equal(r.provenance.preferenceRevision,2);assert.equal(s.getItem(PREFERENCE_REVISION_KEY),'2');});
 test('real settings component wires every allowlisted control and no hydration shortcut',async()=>{const source=await readFile(new URL('../src/routes/Settings/Player/EnhancedSubtitlePreferences.tsx',import.meta.url),'utf8');for(const control of ['automatic-mode','understood-primary','understood-secondary','subtitle-primary','subtitle-secondary','prefer-understood-audio','unknown-audio','picture-subtitles','hearing-impaired','forced-only','forced-translations'])assert.match(source,new RegExp(`apply\\('${control}'`));assert.match(source,/commitSubtitleSettingsChoice/);assert.doesNotMatch(source,/useProfile|authKey|preferredSubtitleLanguage|deviceId|packageName|fetch\(/i);});
+
+test('post-import policy helper replacement cannot carry session-only drift into consent',()=>{
+    const s=storage();
+    const drifted={...base(),allowForcedOnly:true};
+    const after={...drifted,mode:'on'};
+    const nativeNormalise=policy.normalise;
+    let replacementCalls=0;
+    policy.normalise=(value)=>{
+        replacementCalls+=1;
+        return value===null?drifted:after;
+    };
+    let result;
+    try{
+        result=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:drifted,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});
+    }finally{
+        policy.normalise=nativeNormalise;
+    }
+    assert.equal(replacementCalls,0);
+    assert.equal(result.ok,false);
+    assert.deepEqual(s.snapshot(),{});
+});
 
 test('session-only drift cannot be carried into a later persisted choice',()=>{const s=storage();const drifted={...base(),allowForcedOnly:true};const after={...drifted,mode:'on'};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:drifted,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});assert.equal(r.ok,false);assert.deepEqual(s.snapshot(),{});});
 
