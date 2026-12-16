@@ -58,8 +58,10 @@ const CONTROLS = objectFreezeIntrinsic({
 });
 const own = (value, key) => Boolean(value && objectHasOwnIntrinsic(value, key));
 const hasKey = (keys, candidate) => {
-    for (let index = 0; index < keys.length; index += 1) {
+    let index = 0;
+    while (index < keys.length) {
         if (keys[index] === candidate) return true;
+        index += 1;
     }
     return false;
 };
@@ -71,13 +73,16 @@ const dataRecord = (value, keys) => {
         const descriptors = objectGetOwnPropertyDescriptorsIntrinsic(value);
         const actual = reflectOwnKeysIntrinsic(descriptors);
         if (actual.length !== keys.length) return null;
-        for (let index = 0; index < actual.length; index += 1) {
+        let index = 0;
+        while (index < actual.length) {
             const key = actual[index];
             if (typeof key !== 'string' || !hasKey(keys, key) ||
                     !descriptors[key].enumerable || !own(descriptors[key], 'value')) return null;
+            index += 1;
         }
         const record = {};
-        for (let index = 0; index < keys.length; index += 1) {
+        index = 0;
+        while (index < keys.length) {
             const key = keys[index];
             if (!own(descriptors, key)) return null;
             objectDefinePropertyIntrinsic(record, key, {
@@ -86,6 +91,7 @@ const dataRecord = (value, keys) => {
                 value: descriptors[key].value,
                 writable: false,
             });
+            index += 1;
         }
         return objectFreezeIntrinsic(record);
     } catch {
