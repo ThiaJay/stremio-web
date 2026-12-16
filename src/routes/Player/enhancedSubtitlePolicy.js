@@ -3,15 +3,30 @@
 // Local Stremio Enhanced preference and decision contract. No network, account
 // mutations, text recognition, stream substitution or subtitle downloads.
 const arrayIsArrayIntrinsic = Array.isArray;
+const arrayIncludesIntrinsic = Function.prototype.call.bind(Array.prototype.includes);
 const objectDefinePropertyIntrinsic = Object.defineProperty.bind(Object);
+const objectFreezeIntrinsic = Object.freeze.bind(Object);
+const objectHasOwnIntrinsic = Object.hasOwn.bind(Object);
+const regExpTestIntrinsic = Function.prototype.call.bind(RegExp.prototype.test);
+const stringReplaceAllIntrinsic = Function.prototype.call.bind(String.prototype.replaceAll);
+const stringSplitIntrinsic = Function.prototype.call.bind(String.prototype.split);
+const stringToLowerCaseIntrinsic = Function.prototype.call.bind(String.prototype.toLowerCase);
+const stringTrimIntrinsic = Function.prototype.call.bind(String.prototype.trim);
+const getCanonicalLocalesIntrinsic = Intl.getCanonicalLocales.bind(Intl);
 const STORAGE_KEY = 'stremio.enhanced.subtitlePolicy.v1';
-const MODE = Object.freeze(['smart', 'off', 'on', 'stremio']);
-const SUSPECTED = Object.freeze(['hold', 'ignore']);
-const UNKNOWN = Object.freeze(['off', 'subtitles']);
-const DEFAULT = Object.freeze({
+const MODE = objectFreezeIntrinsic(['smart', 'off', 'on', 'stremio']);
+const SUSPECTED = objectFreezeIntrinsic(['hold', 'ignore']);
+const UNKNOWN = objectFreezeIntrinsic(['off', 'subtitles']);
+const EXCLUDED_LANGUAGE = objectFreezeIntrinsic(['und', 'mul', 'zxx', 'unknown', 'none', 'local']);
+const EXCLUDED_PRIMARY_LANGUAGE = objectFreezeIntrinsic(['und', 'mul', 'zxx']);
+const DEFAULT_UNDERSTOOD_LANGUAGES = objectFreezeIntrinsic(['en']);
+const DEFAULT_SUBTITLE_LANGUAGES = objectFreezeIntrinsic(['en']);
+const LANGUAGE_SHAPE = /^[a-z]{2,12}(?:-[a-z0-9]{2,8})*$/;
+const PRIMARY_LANGUAGE_SHAPE = /^[a-z]{2,3}$/;
+const DEFAULT = objectFreezeIntrinsic({
     mode: 'smart',
-    understoodLanguages: ['en'],
-    subtitleLanguages: ['en'],
+    understoodLanguages: DEFAULT_UNDERSTOOD_LANGUAGES,
+    subtitleLanguages: DEFAULT_SUBTITLE_LANGUAGES,
     preferUnderstoodAudio: true,
     unknownAudio: 'off',
     suspectedPictureSubtitles: 'hold',
@@ -28,7 +43,7 @@ const appendArrayValue = (values, value) => {
     });
 };
 
-const nameMap = Object.freeze({
+const nameMap = objectFreezeIntrinsic({
     english: 'en', french: 'fr', spanish: 'es', german: 'de', italian: 'it',
     portuguese: 'pt', dutch: 'nl', swedish: 'sv', norwegian: 'no', danish: 'da',
     polish: 'pl', russian: 'ru', ukrainian: 'uk', arabic: 'ar', hindi: 'hi',
@@ -37,35 +52,46 @@ const nameMap = Object.freeze({
 });
 function language(value) {
     if (typeof value !== 'string') return null;
-    const raw = value.trim().toLowerCase().replace(/_/g, '-');
-    if (!raw || raw.length > 30 || !/^[a-z]{2,12}(?:-[a-z0-9]{2,8})*$/.test(raw)) return null;
-    if (['und', 'mul', 'zxx', 'unknown', 'none', 'local'].includes(raw)) return null;
-    if (nameMap[raw]) return nameMap[raw];
+    const raw = stringReplaceAllIntrinsic(
+        stringToLowerCaseIntrinsic(stringTrimIntrinsic(value)), '_', '-',
+    );
+    if (!raw || raw.length > 30 || !regExpTestIntrinsic(LANGUAGE_SHAPE, raw)) return null;
+    if (arrayIncludesIntrinsic(EXCLUDED_LANGUAGE, raw)) return null;
+    if (objectHasOwnIntrinsic(nameMap, raw)) return nameMap[raw];
     try {
-        const canonical = Intl.getCanonicalLocales(raw)[0];
-        const primary = canonical.split('-')[0].toLowerCase();
-        return /^[a-z]{2,3}$/.test(primary) && !['und', 'mul', 'zxx'].includes(primary) ? primary : null;
+        const canonical = getCanonicalLocalesIntrinsic(raw)[0];
+        const primary = stringToLowerCaseIntrinsic(stringSplitIntrinsic(canonical, '-')[0]);
+        return regExpTestIntrinsic(PRIMARY_LANGUAGE_SHAPE, primary) &&
+            !arrayIncludesIntrinsic(EXCLUDED_PRIMARY_LANGUAGE, primary) ? primary : null;
     } catch (_) { return null; }
 }
-function languagesList(value, fallback) {
-    if (!arrayIsArrayIntrinsic(value)) return [...fallback];
+function copyLanguageList(value) {
     const result = [];
-    for (const item of value.slice(0, 8)) {
-        const code = language(item);
-        if (code && !result.includes(code)) appendArrayValue(result, code);
+    for (let index = 0; index < value.length; index += 1) {
+        appendArrayValue(result, value[index]);
+    }
+    return result;
+}
+function languagesList(value, fallback) {
+    if (!arrayIsArrayIntrinsic(value)) return copyLanguageList(fallback);
+    const result = [];
+    const limit = value.length < 8 ? value.length : 8;
+    for (let index = 0; index < limit; index += 1) {
+        const code = language(value[index]);
+        if (code && !arrayIncludesIntrinsic(result, code)) appendArrayValue(result, code);
         if (result.length >= 4) break;
     }
-    return result.length ? result : [...fallback];
+    return result.length ? result : copyLanguageList(fallback);
 }
 function normalise(raw) {
     const src = raw && typeof raw === 'object' && !arrayIsArrayIntrinsic(raw) ? raw : {};
     return {
-        mode: MODE.includes(src.mode) ? src.mode : DEFAULT.mode,
+        mode: arrayIncludesIntrinsic(MODE, src.mode) ? src.mode : DEFAULT.mode,
         understoodLanguages: languagesList(src.understoodLanguages, DEFAULT.understoodLanguages),
         subtitleLanguages: languagesList(src.subtitleLanguages, DEFAULT.subtitleLanguages),
         preferUnderstoodAudio: typeof src.preferUnderstoodAudio === 'boolean' ? src.preferUnderstoodAudio : DEFAULT.preferUnderstoodAudio,
-        unknownAudio: UNKNOWN.includes(src.unknownAudio) ? src.unknownAudio : DEFAULT.unknownAudio,
-        suspectedPictureSubtitles: SUSPECTED.includes(src.suspectedPictureSubtitles) ? src.suspectedPictureSubtitles : DEFAULT.suspectedPictureSubtitles,
+        unknownAudio: arrayIncludesIntrinsic(UNKNOWN, src.unknownAudio) ? src.unknownAudio : DEFAULT.unknownAudio,
+        suspectedPictureSubtitles: arrayIncludesIntrinsic(SUSPECTED, src.suspectedPictureSubtitles) ? src.suspectedPictureSubtitles : DEFAULT.suspectedPictureSubtitles,
         allowHearingImpaired: src.allowHearingImpaired === true,
         allowForcedOnly: src.allowForcedOnly === true,
         forcedTranslationsForUnderstoodAudio: src.forcedTranslationsForUnderstoodAudio === true,

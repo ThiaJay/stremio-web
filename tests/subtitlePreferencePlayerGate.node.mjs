@@ -480,6 +480,60 @@ test('inherited numeric array setters cannot substitute verified player language
     assert.equal(gate.provenance?.binding?.sessionLanguage, 'en');
 });
 
+test('policy defaults and normalisation retain module-evaluation authority', () => {
+    assert.equal(Object.isFrozen(policy.DEFAULT), true);
+    assert.equal(Object.isFrozen(policy.DEFAULT.understoodLanguages), true);
+    assert.equal(Object.isFrozen(policy.DEFAULT.subtitleLanguages), true);
+
+    const originals = {
+        includes: Array.prototype.includes,
+        test: RegExp.prototype.test,
+        replaceAll: String.prototype.replaceAll,
+        split: String.prototype.split,
+        toLowerCase: String.prototype.toLowerCase,
+        trim: String.prototype.trim,
+        getCanonicalLocales: Intl.getCanonicalLocales,
+    };
+    let replacementCalls = 0;
+    let normalized;
+    let canonical;
+    let excluded;
+    Array.prototype.includes = () => { replacementCalls += 1; return true; };
+    RegExp.prototype.test = () => { replacementCalls += 1; return true; };
+    String.prototype.replaceAll = () => { replacementCalls += 1; return 'forged'; };
+    String.prototype.split = () => { replacementCalls += 1; return ['zz']; };
+    String.prototype.toLowerCase = () => { replacementCalls += 1; return 'forged'; };
+    String.prototype.trim = () => { replacementCalls += 1; return 'forged'; };
+    Intl.getCanonicalLocales = () => { replacementCalls += 1; return ['zz']; };
+    try {
+        normalized = policy.normalise({
+            mode: 'forged',
+            understoodLanguages: ['../../../x'],
+            subtitleLanguages: ['und'],
+            unknownAudio: 'forged',
+            suspectedPictureSubtitles: 'forged',
+        });
+        canonical = policy.language('EN_us');
+        excluded = policy.language('und');
+    } finally {
+        Array.prototype.includes = originals.includes;
+        RegExp.prototype.test = originals.test;
+        String.prototype.replaceAll = originals.replaceAll;
+        String.prototype.split = originals.split;
+        String.prototype.toLowerCase = originals.toLowerCase;
+        String.prototype.trim = originals.trim;
+        Intl.getCanonicalLocales = originals.getCanonicalLocales;
+    }
+    assert.equal(replacementCalls, 0);
+    assert.equal(normalized.mode, 'smart');
+    assert.deepEqual(normalized.understoodLanguages, ['en']);
+    assert.deepEqual(normalized.subtitleLanguages, ['en']);
+    assert.equal(normalized.unknownAudio, 'off');
+    assert.equal(normalized.suspectedPictureSubtitles, 'hold');
+    assert.equal(canonical, 'en');
+    assert.equal(excluded, null);
+});
+
 test('Always On also requires the exact bound local receipt', () => {
     const options = { ...smart, mode: 'on' };
     const storage = new MemoryStorage();
