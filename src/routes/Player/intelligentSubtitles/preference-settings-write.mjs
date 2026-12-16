@@ -16,6 +16,7 @@ const EVENT_KEYS = ['surface', 'control', 'value'];
 const REQUEST_KEYS = [
     'storage', 'randomBytes', 'currentOptions', 'nextOptions', 'localChoiceEvent',
 ];
+const objectFreezeIntrinsic = Object.freeze;
 const MapConstructor = Map;
 const mapGetIntrinsic = Function.prototype.call.bind(Map.prototype.get);
 const mapHasIntrinsic = Function.prototype.call.bind(Map.prototype.has);
@@ -27,7 +28,7 @@ const jsonStringifyIntrinsic = JSON.stringify;
 const policyNormaliseIntrinsic = policy.normalise.bind(policy);
 const policyStorageKey = policy.STORAGE_KEY;
 const MODES = new Set(['smart', 'off', 'on', 'stremio']);
-const CONTROLS = Object.freeze({
+const CONTROLS = objectFreezeIntrinsic({
     'automatic-mode': 'mode',
     'understood-primary': 'understoodLanguages',
     'understood-secondary': 'understoodLanguages',
@@ -51,7 +52,7 @@ const dataRecord = (value, keys) => {
         if (actual.length !== keys.length || keys.some((key) => !actual.includes(key)) ||
                 actual.some((key) => typeof key !== 'string' || !keys.includes(key) ||
                     !descriptors[key].enumerable || !own(descriptors[key], 'value'))) return null;
-        return Object.freeze(Object.fromEntries(keys.map((key) => [key, descriptors[key].value])));
+        return objectFreezeIntrinsic(Object.fromEntries(keys.map((key) => [key, descriptors[key].value])));
     } catch {
         return null;
     }
@@ -74,7 +75,7 @@ const dataLanguageList = (value) => {
                     !/^[a-z]{2,3}$/.test(descriptor.value)) return null;
             result.push(descriptor.value);
         }
-        return Object.freeze(result);
+        return objectFreezeIntrinsic(result);
     } catch {
         return null;
     }
@@ -85,7 +86,7 @@ const snapshotOptions = (value) => {
     const understoodLanguages = dataLanguageList(record.understoodLanguages);
     const subtitleLanguages = dataLanguageList(record.subtitleLanguages);
     if (!understoodLanguages || !subtitleLanguages) return null;
-    return Object.freeze({ ...record, understoodLanguages, subtitleLanguages });
+    return objectFreezeIntrinsic({ ...record, understoodLanguages, subtitleLanguages });
 };
 const hasStorage = (storage) => {
     try {
@@ -166,7 +167,7 @@ const restore = (storage, snapshots, transactionWrites = []) => {
         return false;
     }
 };
-const rejected = (rollbackVerified = true) => Object.freeze({
+const rejected = (rollbackVerified = true) => objectFreezeIntrinsic({
     ok: false,
     provenance: null,
     rollbackVerified,
@@ -262,7 +263,7 @@ export function commitSubtitleSettingsChoice(input = {}) {
         if (!tupleMatches(readTuple(), expected) || !tupleMatches(readTuple(), expected)) {
             return fail(transactionWrites);
         }
-        return Object.freeze({ ok: true, provenance: null, rollbackVerified: true });
+        return objectFreezeIntrinsic({ ok: true, provenance: null, rollbackVerified: true });
     }
 
     // A change to a subsidiary subtitle setting is not consent to turn the
@@ -278,7 +279,7 @@ export function commitSubtitleSettingsChoice(input = {}) {
         if (!tupleMatches(readTuple(), expected) || !tupleMatches(readTuple(), expected)) {
             return fail();
         }
-        return Object.freeze({ ok: true, provenance: null, rollbackVerified: true });
+        return objectFreezeIntrinsic({ ok: true, provenance: null, rollbackVerified: true });
     }
 
     const language = next.subtitleLanguages[0];
@@ -320,5 +321,5 @@ export function commitSubtitleSettingsChoice(input = {}) {
     if (!same(reloaded, provenance) || !tupleMatches(readTuple(), expected)) {
         return fail(transactionWrites);
     }
-    return Object.freeze({ ok: true, provenance, rollbackVerified: true });
+    return objectFreezeIntrinsic({ ok: true, provenance, rollbackVerified: true });
 }
