@@ -17,6 +17,7 @@ const REQUEST_KEYS = [
     'storage', 'randomBytes', 'currentOptions', 'nextOptions', 'localChoiceEvent',
 ];
 const objectFreezeIntrinsic = Object.freeze;
+const objectGetOwnPropertyDescriptorsIntrinsic = Object.getOwnPropertyDescriptors;
 const MapConstructor = Map;
 const mapGetIntrinsic = Function.prototype.call.bind(Map.prototype.get);
 const mapHasIntrinsic = Function.prototype.call.bind(Map.prototype.has);
@@ -47,7 +48,7 @@ const dataRecord = (value, keys) => {
         if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
         const prototype = Object.getPrototypeOf(value);
         if (prototype !== Object.prototype && prototype !== null) return null;
-        const descriptors = Object.getOwnPropertyDescriptors(value);
+        const descriptors = objectGetOwnPropertyDescriptorsIntrinsic(value);
         const actual = Reflect.ownKeys(descriptors);
         if (actual.length !== keys.length || keys.some((key) => !actual.includes(key)) ||
                 actual.some((key) => typeof key !== 'string' || !keys.includes(key) ||
@@ -60,7 +61,7 @@ const dataRecord = (value, keys) => {
 const dataLanguageList = (value) => {
     try {
         if (!Array.isArray(value) || Object.getPrototypeOf(value) !== Array.prototype) return null;
-        const descriptors = Object.getOwnPropertyDescriptors(value);
+        const descriptors = objectGetOwnPropertyDescriptorsIntrinsic(value);
         const keys = Reflect.ownKeys(descriptors);
         const length = descriptors.length;
         if (!length || !own(length, 'value') || !Number.isSafeInteger(length.value) ||
