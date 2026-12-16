@@ -109,6 +109,40 @@ test('post-import descriptor replacement cannot execute option accessors or fabr
     assert.deepEqual(s.snapshot(),{});
 });
 
+test('post-import static reflection replacements cannot enter settings authority',()=>{
+    const policyKey='stremio.enhanced.subtitlePolicy.v1';
+    const before=base();
+    const after={...before,mode:'on'};
+    const s=storage();
+    const replacements=[
+        [Object,'getPrototypeOf'],
+        [Reflect,'ownKeys'],
+        [Object,'fromEntries'],
+        [Array,'isArray'],
+        [Number,'isSafeInteger'],
+        [Object,'hasOwn'],
+    ];
+    const originals=[];
+    let replacementCalls=0;
+    for(const [owner,key] of replacements){
+        originals.push([owner,key,owner[key]]);
+        owner[key]=()=>{
+            replacementCalls+=1;
+            throw Error(key+' replacement entered settings authority');
+        };
+    }
+    let result;
+    try{
+        result=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});
+    }finally{
+        for(const [owner,key,original] of originals)owner[key]=original;
+    }
+    assert.equal(replacementCalls,0);
+    assert.equal(result.ok,true);
+    assert.deepEqual(JSON.parse(s.getItem(policyKey)),after);
+    assert.equal(readPlayerSubtitleAutomation({storage:s,options:after}).reason,'installation_preference_verified');
+});
+
 test('explicit off revokes receipt and revision then persists off',()=>{const s=storage();let before=base(),after={...base(),mode:'on'};assert.equal(commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}}).ok,true);before=after;after={...after,mode:'off'};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'off'}});assert.equal(r.ok,true);assert.equal(s.getItem(PREFERENCE_RECEIPT_KEY),null);assert.equal(s.getItem(PREFERENCE_REVISION_KEY),null);});
 test('explicit Off preserves a complete generation committed between its two removals',()=>{
     const policyKey='stremio.enhanced.subtitlePolicy.v1';
