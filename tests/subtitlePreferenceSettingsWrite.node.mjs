@@ -27,6 +27,44 @@ test('top-level settings request fails closed without invoking accessors or get 
     const ownKeysProxy=new Proxy({},{ownKeys(){throw Error('hostile top-level reflection');}});
     assert.doesNotThrow(()=>assert.equal(commitSubtitleSettingsChoice(ownKeysProxy).ok,false));
 });
+test('post-import array map replacement cannot substitute settings request authority',()=>{
+    const before=base();
+    const after={...before,mode:'on'};
+    const s=storage();
+    const nativeMap=Array.prototype.map;
+    let replacementCalls=0;
+    Array.prototype.map=function(callback,thisArg){
+        if(this.length===5&&
+                this[0]==='storage'&&this[1]==='randomBytes'&&
+                this[2]==='currentOptions'&&this[3]==='nextOptions'&&
+                this[4]==='localChoiceEvent'){
+            replacementCalls+=1;
+            return [
+                ['storage',s],
+                ['randomBytes',entropy],
+                ['currentOptions',before],
+                ['nextOptions',after],
+                ['localChoiceEvent',{surface:'subtitle-settings',control:'automatic-mode',value:'on'}],
+            ];
+        }
+        return Reflect.apply(nativeMap,this,[callback,thisArg]);
+    };
+    let result;
+    try{
+        result=commitSubtitleSettingsChoice({
+            storage:null,
+            randomBytes:null,
+            currentOptions:null,
+            nextOptions:null,
+            localChoiceEvent:null,
+        });
+    }finally{
+        Array.prototype.map=nativeMap;
+    }
+    assert.equal(replacementCalls,0);
+    assert.equal(result.ok,false);
+    assert.deepEqual(s.snapshot(),{});
+});
 test('exact mode control event commits policy and proven local evidence',()=>{const s=storage();const before=base(),after={...base(),mode:'on'};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});assert.equal(r.ok,true);assert.equal(r.provenance.kind,'same-installation-setting');assert.ok(s.getItem(PREFERENCE_RECEIPT_KEY));});
 test('subsidiary settings cannot originate automatic subtitle consent',()=>{for(const candidate of [
     {control:'understood-primary',value:'fr',patch:{understoodLanguages:['fr']}},
@@ -355,4 +393,5 @@ test('storage method accessors fail closed instead of escaping the settings writ
         }).ok,false),method);
     }
 });
+
 

@@ -21,7 +21,6 @@ const objectDefinePropertyIntrinsic = Object.defineProperty.bind(Object);
 const objectGetOwnPropertyDescriptorsIntrinsic = Object.getOwnPropertyDescriptors;
 const objectGetPrototypeOfIntrinsic = Object.getPrototypeOf;
 const reflectOwnKeysIntrinsic = Reflect.ownKeys;
-const objectFromEntriesIntrinsic = Object.fromEntries;
 const arrayIsArrayIntrinsic = Array.isArray;
 const numberIsSafeIntegerIntrinsic = Number.isSafeInteger;
 const objectHasOwnIntrinsic = Object.hasOwn;
@@ -57,7 +56,13 @@ const CONTROLS = objectFreezeIntrinsic({
     'forced-only': 'allowForcedOnly',
     'forced-translations': 'forcedTranslationsForUnderstoodAudio',
 });
-const own = (value, key) => Object.prototype.hasOwnProperty.call(value || {}, key);
+const own = (value, key) => Boolean(value && objectHasOwnIntrinsic(value, key));
+const hasKey = (keys, candidate) => {
+    for (let index = 0; index < keys.length; index += 1) {
+        if (keys[index] === candidate) return true;
+    }
+    return false;
+};
 const dataRecord = (value, keys) => {
     try {
         if (!value || typeof value !== 'object' || arrayIsArrayIntrinsic(value)) return null;
@@ -65,10 +70,24 @@ const dataRecord = (value, keys) => {
         if (prototype !== Object.prototype && prototype !== null) return null;
         const descriptors = objectGetOwnPropertyDescriptorsIntrinsic(value);
         const actual = reflectOwnKeysIntrinsic(descriptors);
-        if (actual.length !== keys.length || keys.some((key) => !actual.includes(key)) ||
-                actual.some((key) => typeof key !== 'string' || !keys.includes(key) ||
-                    !descriptors[key].enumerable || !own(descriptors[key], 'value'))) return null;
-        return objectFreezeIntrinsic(objectFromEntriesIntrinsic(keys.map((key) => [key, descriptors[key].value])));
+        if (actual.length !== keys.length) return null;
+        for (let index = 0; index < actual.length; index += 1) {
+            const key = actual[index];
+            if (typeof key !== 'string' || !hasKey(keys, key) ||
+                    !descriptors[key].enumerable || !own(descriptors[key], 'value')) return null;
+        }
+        const record = {};
+        for (let index = 0; index < keys.length; index += 1) {
+            const key = keys[index];
+            if (!own(descriptors, key)) return null;
+            objectDefinePropertyIntrinsic(record, key, {
+                configurable: false,
+                enumerable: true,
+                value: descriptors[key].value,
+                writable: false,
+            });
+        }
+        return objectFreezeIntrinsic(record);
     } catch {
         return null;
     }
