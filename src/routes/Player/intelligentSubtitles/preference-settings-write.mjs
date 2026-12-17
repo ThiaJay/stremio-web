@@ -24,10 +24,23 @@ const reflectOwnKeysIntrinsic = Reflect.ownKeys;
 const arrayIsArrayIntrinsic = Array.isArray;
 const numberIsSafeIntegerIntrinsic = Number.isSafeInteger;
 const objectHasOwnIntrinsic = Object.hasOwn;
+const arrayMapIntrinsic = Function.prototype.call.bind(Array.prototype.map);
+const arraySomeIntrinsic = Function.prototype.call.bind(Array.prototype.some);
+const arrayEveryIntrinsic = Function.prototype.call.bind(Array.prototype.every);
 const MapConstructor = Map;
 const mapGetIntrinsic = Function.prototype.call.bind(Map.prototype.get);
 const mapHasIntrinsic = Function.prototype.call.bind(Map.prototype.has);
-const mapFrom = (entries) => new MapConstructor(entries);
+const mapSetIntrinsic = Function.prototype.call.bind(Map.prototype.set);
+const mapFrom = (entries) => {
+    const map = new MapConstructor();
+    let index = 0;
+    while (index < entries.length) {
+        const entry = entries[index];
+        mapSetIntrinsic(map, entry[0], entry[1]);
+        index += 1;
+    }
+    return map;
+};
 const mapGet = (map, key) => mapGetIntrinsic(map, key);
 const mapHas = (map, key) => mapHasIntrinsic(map, key);
 const jsonParseIntrinsic = JSON.parse;
@@ -206,15 +219,19 @@ const restore = (storage, snapshots, transactionWrites = []) => {
     try {
         const originals = mapFrom(snapshots);
         const written = mapFrom(transactionWrites);
-        const current = snapshots.map(([key]) => [key, safeGet(storage, key)]);
-        if (current.some(([, raw]) => raw === undefined) || current.some(([key, raw]) =>
+        const current = arrayMapIntrinsic(snapshots, ([key]) => [key, safeGet(storage, key)]);
+        if (arraySomeIntrinsic(current, ([, raw]) => raw === undefined) ||
+                arraySomeIntrinsic(current, ([key, raw]) =>
             raw !== mapGet(originals, key) &&
                 (!mapHas(written, key) || raw !== mapGet(written, key)))) return false;
-        for (const [key, raw] of snapshots) {
+        let index = 0;
+        while (index < snapshots.length) {
+            const [key, raw] = snapshots[index];
             if (raw === null) storage.removeItem(key);
             else storage.setItem(key, raw);
+            index += 1;
         }
-        return snapshots.every(([key, raw]) => safeGet(storage, key) === raw);
+        return arrayEveryIntrinsic(snapshots, ([key, raw]) => safeGet(storage, key) === raw);
     } catch {
         return false;
     }
@@ -246,18 +263,20 @@ export function commitSubtitleSettingsChoice(input = {}) {
         policyStorageKey, INSTALLATION_DIGEST_KEY,
         PREFERENCE_RECEIPT_KEY, PREFERENCE_REVISION_KEY,
     ];
-    const snapshots = keys.map((key) => [key, safeGet(storage, key)]);
-    if (snapshots.some(([, raw]) => raw === undefined)) return rejected();
+    const snapshots = arrayMapIntrinsic(keys, (key) => [key, safeGet(storage, key)]);
+    if (arraySomeIntrinsic(snapshots, ([, raw]) => raw === undefined)) return rejected();
     const storedOptions = parseStoredOptions(snapshots[0][1]);
     if (!storedOptions || !same(storedOptions, current) ||
-            !snapshots.every(([key, raw]) => safeGet(storage, key) === raw)) return rejected();
+            !arrayEveryIntrinsic(snapshots, ([key, raw]) => safeGet(storage, key) === raw)) {
+        return rejected();
+    }
     const normalized = policyNormaliseIntrinsic(next);
     if (!same(normalized, next)) return rejected();
     const policyRaw = jsonStringifyIntrinsic(normalized);
     const policyWrite = [[policyStorageKey, policyRaw]];
     const fail = (writes = policyWrite) => rejected(restore(storage, snapshots, writes));
-    const readTuple = () => keys.map((key) => [key, safeGet(storage, key)]);
-    const tupleMatches = (tuple, expected) => tuple.every(([key, raw]) =>
+    const readTuple = () => arrayMapIntrinsic(keys, (key) => [key, safeGet(storage, key)]);
+    const tupleMatches = (tuple, expected) => arrayEveryIntrinsic(tuple, ([key, raw]) =>
         raw !== undefined && mapHas(expected, key) && raw === mapGet(expected, key));
     const priorProvenance = current.mode === 'smart' || current.mode === 'on' ?
         loadStoredPreference({

@@ -95,6 +95,47 @@ test('post-import array every replacement cannot widen a settings choice',()=>{
     assert.equal(result.ok,false);
     assert.deepEqual(s.snapshot(),{});
 });
+test('post-import array map replacement cannot conceal initial storage drift',()=>{
+    const before=base();
+    const after={...before,mode:'on'};
+    const concurrent={...before,subtitleLanguages:['fr']};
+    const s=storage({[policy.STORAGE_KEY]:JSON.stringify(concurrent)});
+    const initialSnapshot=s.snapshot();
+    const nativeMap=Array.prototype.map;
+    let replacementCalls=0;
+    Array.prototype.map=function(callback,thisArg){
+        if(this.length===4&&this[0]===policy.STORAGE_KEY&&
+                this[1]===INSTALLATION_DIGEST_KEY&&
+                this[2]===PREFERENCE_RECEIPT_KEY&&
+                this[3]===PREFERENCE_REVISION_KEY){
+            replacementCalls+=1;
+            if(replacementCalls<=2){
+                return [
+                    [policy.STORAGE_KEY,JSON.stringify(before)],
+                    [INSTALLATION_DIGEST_KEY,null],
+                    [PREFERENCE_RECEIPT_KEY,null],
+                    [PREFERENCE_REVISION_KEY,null],
+                ];
+            }
+        }
+        return Reflect.apply(nativeMap,this,[callback,thisArg]);
+    };
+    let result;
+    try{
+        result=commitSubtitleSettingsChoice({
+            storage:s,
+            randomBytes:entropy,
+            currentOptions:before,
+            nextOptions:after,
+            localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'},
+        });
+    }finally{
+        Array.prototype.map=nativeMap;
+    }
+    assert.equal(replacementCalls,0);
+    assert.equal(result.ok,false);
+    assert.deepEqual(s.snapshot(),initialSnapshot);
+});
 test('exact mode control event commits policy and proven local evidence',()=>{const s=storage();const before=base(),after={...base(),mode:'on'};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});assert.equal(r.ok,true);assert.equal(r.provenance.kind,'same-installation-setting');assert.ok(s.getItem(PREFERENCE_RECEIPT_KEY));});
 test('subsidiary settings cannot originate automatic subtitle consent',()=>{for(const candidate of [
     {control:'understood-primary',value:'fr',patch:{understoodLanguages:['fr']}},
@@ -310,6 +351,46 @@ test('post-import Map replacement cannot disguise unknown policy drift during ro
     }finally{
         globalThis.Map=NativeMap;
     }
+    assert.equal(result.ok,false);
+    assert.equal(result.rollbackVerified,false);
+    assert.equal(s.getItem(policyKey),driftedRaw);
+});
+test('post-import array iterator replacement cannot claim unknown policy drift for rollback',()=>{
+    const policyKey=policy.STORAGE_KEY;
+    const originalRaw=JSON.stringify(base());
+    const s=storage({[policyKey]:originalRaw});
+    const originalSet=s.setItem;
+    let driftedRaw;
+    let mutate=true;
+    s.setItem=(key,value)=>{
+        const stored=mutate&&key===policyKey?`${value} `:value;
+        if(mutate&&key===policyKey){driftedRaw=stored;mutate=false;}
+        originalSet.call(s,key,stored);
+    };
+    const nativeIterator=Array.prototype[Symbol.iterator];
+    let replacementCalls=0;
+    Array.prototype[Symbol.iterator]=function(){
+        if(this.length===1&&Array.isArray(this[0])&&this[0][0]===policyKey){
+            replacementCalls+=1;
+            let yielded=false;
+            return {
+                next(){
+                    if(yielded)return {done:true,value:undefined};
+                    yielded=true;
+                    return {done:false,value:[policyKey,driftedRaw]};
+                },
+                [Symbol.iterator](){return this;},
+            };
+        }
+        return Reflect.apply(nativeIterator,this,[]);
+    };
+    let result;
+    try{
+        result=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:base(),nextOptions:{...base(),mode:'on'},localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});
+    }finally{
+        Array.prototype[Symbol.iterator]=nativeIterator;
+    }
+    assert.equal(replacementCalls,0);
     assert.equal(result.ok,false);
     assert.equal(result.rollbackVerified,false);
     assert.equal(s.getItem(policyKey),driftedRaw);
