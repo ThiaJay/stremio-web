@@ -444,6 +444,20 @@ test('post-import Uint8Array hasInstance replacement cannot reject valid entropy
     assert.deepEqual(JSON.parse(s.getItem(policy.STORAGE_KEY)),after);
     assert.equal(readPlayerSubtitleAutomation({storage:s,options:after}).reason,'installation_preference_verified');
 });
+test('non-Uint8 typed array entropy stays outside the installation identity boundary',()=>{
+    const before=base();
+    const after={...before,mode:'on'};
+    const s=storage();
+    const bytes=new Int8Array(32);
+    for(let index=0;index<bytes.length;index+=1)bytes[index]=index+1;
+    const result=commitSubtitleSettingsChoice({storage:s,randomBytes:()=>bytes,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});
+    assert.equal(result.ok,false);
+    assert.equal(result.rollbackVerified,true);
+    assert.equal(s.getItem(policy.STORAGE_KEY),null);
+    assert.equal(s.getItem('stremio-enhanced.subtitle-provenance.installation.v1'),null);
+    assert.equal(s.getItem('stremio-enhanced.subtitle-provenance.receipt.v1'),null);
+    assert.equal(s.getItem('stremio-enhanced.subtitle-provenance.revision.v1'),null);
+});
 test('post-import JSON replacement cannot corrupt a durable accepted settings policy',()=>{
     const policyKey='stremio.enhanced.subtitlePolicy.v1';
     const before=base();

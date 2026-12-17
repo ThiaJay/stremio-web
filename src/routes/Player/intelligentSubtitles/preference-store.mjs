@@ -21,6 +21,7 @@ const RECEIPT_KEYS = [
     'surface', 'choice', 'binding',
 ];
 const Uint8ArrayConstructor = Uint8Array;
+const Uint8ArrayPrototype = Uint8ArrayConstructor.prototype;
 const ObjectPrototype = Object.prototype;
 const arrayIsArrayIntrinsic = Array.isArray;
 const arrayEveryIntrinsic = Function.prototype.call.bind(Array.prototype.every);
@@ -121,9 +122,20 @@ const parseRevision = (value) => {
         stringFromIntrinsic(parsed) === value ? parsed : null;
 };
 
+const hasUint8ArrayPrototype = (value) => {
+    let prototype = objectGetPrototypeOfIntrinsic(value);
+    let depth = 0;
+    while (prototype !== null && depth < 32) {
+        if (prototype === Uint8ArrayPrototype) return true;
+        prototype = objectGetPrototypeOfIntrinsic(prototype);
+        depth += 1;
+    }
+    return false;
+};
 const bytesToDigest = (bytes) => {
     try {
-        if (typedArrayByteLengthIntrinsic(bytes) !== 32) return null;
+        if (typedArrayByteLengthIntrinsic(bytes) !== 32 ||
+                !hasUint8ArrayPrototype(bytes)) return null;
         const encoded = [];
         for (let index = 0; index < 32; index += 1) {
             const value = bytes[index];
