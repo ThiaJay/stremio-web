@@ -26,7 +26,6 @@ const arrayIsArrayIntrinsic = Array.isArray;
 const arrayEveryIntrinsic = Function.prototype.call.bind(Array.prototype.every);
 const arrayIncludesIntrinsic = Function.prototype.call.bind(Array.prototype.includes);
 const arrayJoinIntrinsic = Function.prototype.call.bind(Array.prototype.join);
-const arrayMapIntrinsic = Function.prototype.call.bind(Array.prototype.map);
 const arraySomeIntrinsic = Function.prototype.call.bind(Array.prototype.some);
 const jsonParseIntrinsic = JSON.parse;
 const jsonStringifyIntrinsic = JSON.stringify;
@@ -34,8 +33,8 @@ const numberFromIntrinsic = Number;
 const numberIsSafeIntegerIntrinsic = Number.isSafeInteger;
 const numberMaxSafeInteger = Number.MAX_SAFE_INTEGER;
 const numberToStringIntrinsic = Function.prototype.call.bind(Number.prototype.toString);
+const objectDefinePropertyIntrinsic = Object.defineProperty.bind(Object);
 const objectFreezeIntrinsic = Object.freeze;
-const objectFromEntriesIntrinsic = Object.fromEntries;
 const objectGetOwnPropertyDescriptorIntrinsic = Object.getOwnPropertyDescriptor;
 const objectGetOwnPropertyDescriptorsIntrinsic = Object.getOwnPropertyDescriptors;
 const objectGetPrototypeOfIntrinsic = Object.getPrototypeOf;
@@ -50,6 +49,14 @@ const typedArrayByteLengthGetter = objectGetOwnPropertyDescriptorIntrinsic(
 ).get;
 const typedArrayByteLengthIntrinsic = Function.prototype.call.bind(typedArrayByteLengthGetter);
 const own = (value, key) => objectHasOwnIntrinsic(value || {}, key);
+const appendArrayValue = (values, value) => {
+    objectDefinePropertyIntrinsic(values, values.length, {
+        configurable: true,
+        enumerable: true,
+        value,
+        writable: true,
+    });
+};
 const snapshotRequest = (value, allowedKeys, requiredKeys) => {
     try {
         if (!value || typeof value !== 'object' || arrayIsArrayIntrinsic(value)) return null;
@@ -62,9 +69,19 @@ const snapshotRequest = (value, allowedKeys, requiredKeys) => {
                 !descriptors[key].enumerable || !own(descriptors[key], 'value')) ||
                 arraySomeIntrinsic(requiredKeys,
                     (key) => !arrayIncludesIntrinsic(keys, key))) return null;
-        return objectFreezeIntrinsic(objectFromEntriesIntrinsic(
-            arrayMapIntrinsic(keys, (key) => [key, descriptors[key].value]),
-        ));
+        const record = {};
+        let index = 0;
+        while (index < keys.length) {
+            const key = keys[index];
+            objectDefinePropertyIntrinsic(record, key, {
+                configurable: false,
+                enumerable: true,
+                value: descriptors[key].value,
+                writable: false,
+            });
+            index += 1;
+        }
+        return objectFreezeIntrinsic(record);
     } catch {
         return null;
     }
@@ -349,11 +366,17 @@ export function recordExplicitLocalChoice(input = {}) {
         rollbackDigest();
         return null;
     }
-    const transactionWrites = [
-        ...digestWrite,
+    const transactionWrites = [];
+    let writeIndex = 0;
+    while (writeIndex < digestWrite.length) {
+        appendArrayValue(transactionWrites, digestWrite[writeIndex]);
+        writeIndex += 1;
+    }
+    appendArrayValue(
+        transactionWrites,
         [PREFERENCE_REVISION_KEY, stringFromIntrinsic(preferenceRevision)],
-        [PREFERENCE_RECEIPT_KEY, raw],
-    ];
+    );
+    appendArrayValue(transactionWrites, [PREFERENCE_RECEIPT_KEY, raw]);
     const rollbackTransaction = (written = transactionWrites) => restore(storage, snapshots, written);
     if (safeGet(storage, INSTALLATION_DIGEST_KEY) !== installationDigest ||
             safeGet(storage, PREFERENCE_REVISION_KEY) !== revisionBefore ||

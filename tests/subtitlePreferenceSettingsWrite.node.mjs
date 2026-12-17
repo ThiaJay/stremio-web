@@ -395,6 +395,33 @@ test('post-import array iterator replacement cannot claim unknown policy drift f
     assert.equal(result.rollbackVerified,false);
     assert.equal(s.getItem(policyKey),driftedRaw);
 });
+test('post-import array iterator replacement cannot escape stable tuple checks',()=>{
+    const before=base();
+    const after={...before,mode:'on'};
+    const s=storage();
+    const entropyBytes=entropy(32);
+    const stableEntropy=()=>entropyBytes;
+    const nativeIterator=Array.prototype[Symbol.iterator];
+    let replacementCalls=0;
+    Array.prototype[Symbol.iterator]=function(){
+        replacementCalls+=1;
+        throw Error('post-import tuple iterator escaped');
+    };
+    let result;
+    let escaped;
+    try{
+        try{
+            result=commitSubtitleSettingsChoice({storage:s,randomBytes:stableEntropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});
+        }catch(error){escaped=error;}
+    }finally{
+        Array.prototype[Symbol.iterator]=nativeIterator;
+    }
+    assert.equal(escaped,undefined);
+    assert.equal(replacementCalls,0);
+    assert.equal(result.ok,true);
+    assert.deepEqual(JSON.parse(s.getItem(policy.STORAGE_KEY)),after);
+    assert.equal(readPlayerSubtitleAutomation({storage:s,options:after}).reason,'installation_preference_verified');
+});
 test('post-import JSON replacement cannot corrupt a durable accepted settings policy',()=>{
     const policyKey='stremio.enhanced.subtitlePolicy.v1';
     const before=base();

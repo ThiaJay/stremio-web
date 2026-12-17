@@ -50,7 +50,7 @@ const getPrototypeOfIntrinsic = Object.getPrototypeOf.bind(Object);
 const getOwnPropertyDescriptorsIntrinsic =
   Object.getOwnPropertyDescriptors.bind(Object);
 const ownKeysIntrinsic = Reflect.ownKeys.bind(Reflect);
-const fromEntriesIntrinsic = Object.fromEntries.bind(Object);
+const definePropertyIntrinsic = Object.defineProperty.bind(Object);
 const freezeIntrinsic = Object.freeze.bind(Object);
 const isSafeIntegerIntrinsic = Number.isSafeInteger.bind(Number);
 const trimIntrinsic = Function.prototype.call.bind(String.prototype.trim);
@@ -60,7 +60,6 @@ const replaceAllIntrinsic =
   Function.prototype.call.bind(String.prototype.replaceAll);
 const arrayEveryIntrinsic = Function.prototype.call.bind(Array.prototype.every);
 const arrayIncludesIntrinsic = Function.prototype.call.bind(Array.prototype.includes);
-const arrayMapIntrinsic = Function.prototype.call.bind(Array.prototype.map);
 const arraySomeIntrinsic = Function.prototype.call.bind(Array.prototype.some);
 const arrayIsArrayIntrinsic = Array.isArray.bind(Array);
 const setAddIntrinsic = Function.prototype.call.bind(Set.prototype.add);
@@ -143,7 +142,19 @@ export const snapshotPreferenceDataRecord = (
         !descriptors[key].enumerable || !own(descriptors[key], 'value'))) return null;
     if (requiredKeys && (keys.length !== requiredKeys.length ||
         arraySomeIntrinsic(requiredKeys, (key) => !arrayIncludesIntrinsic(keys, key)))) return null;
-    return freezeIntrinsic(fromEntriesIntrinsic(arrayMapIntrinsic(keys, (key) => [key, descriptors[key].value])));
+    const record = {};
+    let index = 0;
+    while (index < keys.length) {
+      const key = keys[index];
+      definePropertyIntrinsic(record, key, {
+        configurable: false,
+        enumerable: true,
+        value: descriptors[key].value,
+        writable: false,
+      });
+      index += 1;
+    }
+    return freezeIntrinsic(record);
   } catch {
     return null;
   }

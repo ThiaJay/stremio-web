@@ -224,19 +224,24 @@ const restore = (storage, snapshots, transactionWrites = []) => {
     try {
         const originals = mapFrom(snapshots);
         const written = mapFrom(transactionWrites);
-        const current = arrayMapIntrinsic(snapshots, ([key]) => [key, safeGet(storage, key)]);
-        if (arraySomeIntrinsic(current, ([, raw]) => raw === undefined) ||
-                arraySomeIntrinsic(current, ([key, raw]) =>
-                    raw !== mapGet(originals, key) &&
-                (!mapHas(written, key) || raw !== mapGet(written, key)))) return false;
+        const current = arrayMapIntrinsic(snapshots, (entry) => [entry[0], safeGet(storage, entry[0])]);
+        if (arraySomeIntrinsic(current, (entry) => entry[1] === undefined) ||
+                arraySomeIntrinsic(current, (entry) => {
+                    const key = entry[0];
+                    const raw = entry[1];
+                    return raw !== mapGet(originals, key) &&
+                        (!mapHas(written, key) || raw !== mapGet(written, key));
+                })) return false;
         let index = 0;
         while (index < snapshots.length) {
-            const [key, raw] = snapshots[index];
+            const entry = snapshots[index];
+            const key = entry[0];
+            const raw = entry[1];
             if (raw === null) storage.removeItem(key);
             else storage.setItem(key, raw);
             index += 1;
         }
-        return arrayEveryIntrinsic(snapshots, ([key, raw]) => safeGet(storage, key) === raw);
+        return arrayEveryIntrinsic(snapshots, (entry) => safeGet(storage, entry[0]) === entry[1]);
     } catch {
         return false;
     }
@@ -269,10 +274,10 @@ export function commitSubtitleSettingsChoice(input = {}) {
         PREFERENCE_RECEIPT_KEY, PREFERENCE_REVISION_KEY,
     ];
     const snapshots = arrayMapIntrinsic(keys, (key) => [key, safeGet(storage, key)]);
-    if (arraySomeIntrinsic(snapshots, ([, raw]) => raw === undefined)) return rejected();
+    if (arraySomeIntrinsic(snapshots, (entry) => entry[1] === undefined)) return rejected();
     const storedOptions = parseStoredOptions(snapshots[0][1]);
     if (!storedOptions || !same(storedOptions, current) ||
-            !arrayEveryIntrinsic(snapshots, ([key, raw]) => safeGet(storage, key) === raw)) {
+            !arrayEveryIntrinsic(snapshots, (entry) => safeGet(storage, entry[0]) === entry[1])) {
         return rejected();
     }
     const normalized = policyNormaliseIntrinsic(next);
@@ -281,8 +286,11 @@ export function commitSubtitleSettingsChoice(input = {}) {
     const policyWrite = [[policyStorageKey, policyRaw]];
     const fail = (writes = policyWrite) => rejected(restore(storage, snapshots, writes));
     const readTuple = () => arrayMapIntrinsic(keys, (key) => [key, safeGet(storage, key)]);
-    const tupleMatches = (tuple, expected) => arrayEveryIntrinsic(tuple, ([key, raw]) =>
-        raw !== undefined && mapHas(expected, key) && raw === mapGet(expected, key));
+    const tupleMatches = (tuple, expected) => arrayEveryIntrinsic(tuple, (entry) => {
+        const key = entry[0];
+        const raw = entry[1];
+        return raw !== undefined && mapHas(expected, key) && raw === mapGet(expected, key);
+    });
     const priorProvenance = current.mode === 'smart' || current.mode === 'on' ?
         loadStoredPreference({
             storage,
