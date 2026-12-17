@@ -422,6 +422,28 @@ test('post-import array iterator replacement cannot escape stable tuple checks',
     assert.deepEqual(JSON.parse(s.getItem(policy.STORAGE_KEY)),after);
     assert.equal(readPlayerSubtitleAutomation({storage:s,options:after}).reason,'installation_preference_verified');
 });
+test('post-import Uint8Array hasInstance replacement cannot reject valid entropy',()=>{
+    const before=base();
+    const after={...before,mode:'on'};
+    const s=storage();
+    const existing=Object.getOwnPropertyDescriptor(Uint8Array,Symbol.hasInstance);
+    let replacementCalls=0;
+    Object.defineProperty(Uint8Array,Symbol.hasInstance,{
+        configurable:true,
+        value:()=>{replacementCalls+=1;return false;},
+    });
+    let result;
+    try{
+        result=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});
+    }finally{
+        if(existing)Object.defineProperty(Uint8Array,Symbol.hasInstance,existing);
+        else delete Uint8Array[Symbol.hasInstance];
+    }
+    assert.equal(replacementCalls,0);
+    assert.equal(result.ok,true);
+    assert.deepEqual(JSON.parse(s.getItem(policy.STORAGE_KEY)),after);
+    assert.equal(readPlayerSubtitleAutomation({storage:s,options:after}).reason,'installation_preference_verified');
+});
 test('post-import JSON replacement cannot corrupt a durable accepted settings policy',()=>{
     const policyKey='stremio.enhanced.subtitlePolicy.v1';
     const before=base();

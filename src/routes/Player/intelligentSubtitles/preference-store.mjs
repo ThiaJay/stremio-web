@@ -123,8 +123,7 @@ const parseRevision = (value) => {
 
 const bytesToDigest = (bytes) => {
     try {
-        if (!(bytes instanceof Uint8ArrayConstructor) ||
-                typedArrayByteLengthIntrinsic(bytes) !== 32) return null;
+        if (typedArrayByteLengthIntrinsic(bytes) !== 32) return null;
         const encoded = [];
         for (let index = 0; index < 32; index += 1) {
             const value = bytes[index];
