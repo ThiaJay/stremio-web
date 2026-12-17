@@ -447,6 +447,44 @@ test('post-import Object.freeze replacement cannot throw after a durable accepte
     assert.equal(readPlayerSubtitleAutomation({storage:s,options:after}).reason,'installation_preference_verified');
 });
 
+test('post-import RegExp test replacement cannot reject a valid durable choice',()=>{
+    const before=base();
+    const after={...before,mode:'on'};
+    const s=storage();
+    const nativeTest=RegExp.prototype.test;
+    let replacementCalls=0;
+    RegExp.prototype.test=function(){replacementCalls+=1;throw Error('post-import regex lookup escaped');};
+    let result;
+    try{
+        result=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});
+    }finally{
+        RegExp.prototype.test=nativeTest;
+    }
+    assert.equal(replacementCalls,0);
+    assert.equal(result.ok,true);
+    assert.deepEqual(JSON.parse(s.getItem('stremio.enhanced.subtitlePolicy.v1')),after);
+    assert.equal(readPlayerSubtitleAutomation({storage:s,options:after}).reason,'installation_preference_verified');
+});
+
+test('post-import Set has replacement cannot reject a valid durable choice',()=>{
+    const before=base();
+    const after={...before,mode:'on'};
+    const s=storage();
+    const nativeHas=Set.prototype.has;
+    let replacementCalls=0;
+    Set.prototype.has=function(){replacementCalls+=1;throw Error('post-import set lookup escaped');};
+    let result;
+    try{
+        result=commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});
+    }finally{
+        Set.prototype.has=nativeHas;
+    }
+    assert.equal(replacementCalls,0);
+    assert.equal(result.ok,true);
+    assert.deepEqual(JSON.parse(s.getItem('stremio.enhanced.subtitlePolicy.v1')),after);
+    assert.equal(readPlayerSubtitleAutomation({storage:s,options:after}).reason,'installation_preference_verified');
+});
+
 test('language event rebinds evidence and increments the independent revision marker',()=>{const s=storage();let before=base(),after={...base(),mode:'on'};commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}});before=after;after={...after,subtitleLanguages:['fr']};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:()=>{throw Error('reuse');},currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'subtitle-primary',value:'fr'}});assert.equal(r.ok,true);assert.equal(r.provenance.preferenceRevision,2);assert.equal(r.provenance.binding.sessionLanguage,'fr');assert.equal(s.getItem(PREFERENCE_REVISION_KEY),'2');});
 test('fresh automatic-mode choice upgrades valid pre-marker evidence',()=>{const s=storage();let before=base(),after={...before,mode:'on'};assert.equal(commitSubtitleSettingsChoice({storage:s,randomBytes:entropy,currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'on'}}).ok,true);s.removeItem(PREFERENCE_REVISION_KEY);before=after;after={...after,mode:'smart'};const r=commitSubtitleSettingsChoice({storage:s,randomBytes:()=>{throw Error('reuse');},currentOptions:before,nextOptions:after,localChoiceEvent:{surface:'subtitle-settings',control:'automatic-mode',value:'smart'}});assert.equal(r.ok,true);assert.equal(r.provenance.preferenceRevision,2);assert.equal(s.getItem(PREFERENCE_REVISION_KEY),'2');});
 test('real settings component wires every allowlisted control and no hydration shortcut',async()=>{const source=await readFile(new URL('../src/routes/Settings/Player/EnhancedSubtitlePreferences.tsx',import.meta.url),'utf8');for(const control of ['automatic-mode','understood-primary','understood-secondary','subtitle-primary','subtitle-secondary','prefer-understood-audio','unknown-audio','picture-subtitles','hearing-impaired','forced-only','forced-translations'])assert.match(source,new RegExp(`apply\\('${control}'`));assert.match(source,/commitSubtitleSettingsChoice/);assert.doesNotMatch(source,/useProfile|authKey|preferredSubtitleLanguage|deviceId|packageName|fetch\(/i);});

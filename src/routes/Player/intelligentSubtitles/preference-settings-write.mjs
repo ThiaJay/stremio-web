@@ -27,6 +27,8 @@ const objectHasOwnIntrinsic = Object.hasOwn;
 const arrayMapIntrinsic = Function.prototype.call.bind(Array.prototype.map);
 const arraySomeIntrinsic = Function.prototype.call.bind(Array.prototype.some);
 const arrayEveryIntrinsic = Function.prototype.call.bind(Array.prototype.every);
+const regExpTestIntrinsic = Function.prototype.call.bind(RegExp.prototype.test);
+const setHasIntrinsic = Function.prototype.call.bind(Set.prototype.has);
 const MapConstructor = Map;
 const mapGetIntrinsic = Function.prototype.call.bind(Map.prototype.get);
 const mapHasIntrinsic = Function.prototype.call.bind(Map.prototype.has);
@@ -48,6 +50,8 @@ const jsonStringifyIntrinsic = JSON.stringify;
 const policyNormaliseIntrinsic = policy.normalise.bind(policy);
 const policyStorageKey = policy.STORAGE_KEY;
 const MODES = new Set(['smart', 'off', 'on', 'stremio']);
+const ARRAY_INDEX_SHAPE = /^(0|[1-9][0-9]*)$/;
+const PRIMARY_LANGUAGE_SHAPE = /^[a-z]{2,3}$/;
 const appendSnapshotValue = (values, value) => {
     objectDefinePropertyIntrinsic(values, values.length, {
         configurable: true,
@@ -123,7 +127,8 @@ const dataLanguageList = (value) => {
         while (keyIndex < keys.length) {
             const key = keys[keyIndex];
             if (typeof key !== 'string' ||
-                    (key !== 'length' && !/^(0|[1-9][0-9]*)$/.test(key))) return null;
+                    (key !== 'length' &&
+                    !regExpTestIntrinsic(ARRAY_INDEX_SHAPE, key))) return null;
             keyIndex += 1;
         }
         const result = [];
@@ -131,7 +136,7 @@ const dataLanguageList = (value) => {
             const descriptor = descriptors[String(index)];
             if (!descriptor || !descriptor.enumerable || !own(descriptor, 'value') ||
                     typeof descriptor.value !== 'string' ||
-                    !/^[a-z]{2,3}$/.test(descriptor.value)) return null;
+                    !regExpTestIntrinsic(PRIMARY_LANGUAGE_SHAPE, descriptor.value)) return null;
             appendSnapshotValue(result, descriptor.value);
         }
         return objectFreezeIntrinsic(result);
@@ -183,7 +188,7 @@ const optionValue = (options, control) => {
     }
 };
 const validOptions = (value) => {
-    if (!value || !MODES.has(value.mode)) return false;
+    if (!value || !setHasIntrinsic(MODES, value.mode)) return false;
     return typeof value.preferUnderstoodAudio === 'boolean' &&
         (value.unknownAudio === 'off' || value.unknownAudio === 'subtitles') &&
         (value.suspectedPictureSubtitles === 'hold' || value.suspectedPictureSubtitles === 'ignore') &&
