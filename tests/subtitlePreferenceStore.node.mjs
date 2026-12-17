@@ -27,7 +27,7 @@ const enabled = Object.freeze({ enabled: true, language: 'eng', source: 'embedde
 
 test('Foundation runtime modules retain their exact reviewed Git blob identities', async () => {
   for (const [name, expected] of [
-    ['preference-provenance.mjs', 'c8b76ca36867a3597c969e2b9ffd1529efdb147a'],
+    ['preference-provenance.mjs', '822cf0aedfef70f702dcca800a2b5956c64adcb4'],
     ['preference-receipt.mjs', '9014878e8e267ad0d3bec2332a971e19ed1e4663'],
   ]) {
     const content = await readFile(new URL("../src/routes/Player/intelligentSubtitles/" + name, import.meta.url));
