@@ -56,8 +56,8 @@ const issueRequestKeys = [
   'globalLanguage', 'localChoiceEvent',
 ];
 const promotionRequestKeys = [
-  'activeInstallationDigest', 'sessionPreference', 'globalLanguage',
-  'storedReceipt', 'storageReadback',
+  'activeInstallationDigest', 'preferenceRevision', 'sessionPreference',
+  'globalLanguage', 'storedReceipt', 'storageReadback',
 ];
 const sameBinding = (left, right) => {
   const leftRecord = dataRecord(left, bindingKeys);
@@ -102,14 +102,14 @@ export function issueExplicitLocalChoiceReceipt(input = {}) {
   });
 }
 
-// Promotion proves only that the exact accepted receipt was read back from
-// installation-local storage. It does not prove UI or device acceptance.
+// Promotion proves only that the exact currently revised receipt was read back
+// from installation-local storage. It does not prove UI or device acceptance.
 export function promoteStoredPreferenceReceipt(input = {}) {
   const request = dataRecord(input, promotionRequestKeys);
   if (!request) return null;
   const {
-    activeInstallationDigest, sessionPreference, globalLanguage,
-    storedReceipt, storageReadback,
+    activeInstallationDigest, preferenceRevision, sessionPreference,
+    globalLanguage, storedReceipt, storageReadback,
   } = request;
   const preference = subtitlePreferenceSnapshot(sessionPreference);
   let storedOwnKeys = [];
@@ -124,7 +124,7 @@ export function promoteStoredPreferenceReceipt(input = {}) {
     return null;
   }
   const storedKindRecord = dataRecord(storedReceipt, storedOwnKeys);
-  if (!preference || !storedKindRecord) return null;
+  if (!preference || !revision(preferenceRevision) || !storedKindRecord) return null;
   const storedKeys = storedKindRecord.kind === 'explicit-local-choice'
     ? ['schemaVersion', 'kind', 'installationDigest', 'preferenceRevision', 'surface', 'choice', 'binding']
     : ['schemaVersion', 'kind', 'installationDigest', 'preferenceRevision', 'binding'];
@@ -135,18 +135,18 @@ export function promoteStoredPreferenceReceipt(input = {}) {
   if (!stored || !readback) return null;
   if (!verifySubtitlePreferenceProvenance({
     activeInstallationDigest, sessionPreference: preference, globalLanguage,
-    preferenceRevision: stored.preferenceRevision,
+    preferenceRevision,
     preferenceProvenance: stored,
   })) return null;
   if (readback.scope !== 'installation-local' ||
       readback.installationDigest !== activeInstallationDigest ||
-      readback.preferenceRevision !== stored.preferenceRevision ||
+      readback.preferenceRevision !== preferenceRevision ||
       !sameBinding(readback.binding, stored.binding)) return null;
   return freezeReceipt({
     schemaVersion: 1,
     kind: 'same-installation-setting',
     installationDigest: activeInstallationDigest,
-    preferenceRevision: stored.preferenceRevision,
+    preferenceRevision,
     binding: stored.binding,
   });
 }

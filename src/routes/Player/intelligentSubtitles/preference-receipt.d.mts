@@ -24,6 +24,7 @@ export function issueExplicitLocalChoiceReceipt(input: {
 }): SubtitlePreferenceProvenance | null;
 export function promoteStoredPreferenceReceipt(input: {
     activeInstallationDigest: string;
+    preferenceRevision: number;
     sessionPreference: SubtitlePreference;
     globalLanguage?: string | null;
     storedReceipt: SubtitlePreferenceProvenance;

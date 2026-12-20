@@ -62,6 +62,46 @@ class DriftAfterPromotionStorage extends MemoryStorage {
 const entropy = (length) => digestBytes(validInstallationDigest).slice(0, length);
 const smart = policy.normalise(null);
 
+test('receipt promotion rejects replay after preference values return at a newer revision', () => {
+    const sessionPreference = { enabled: true, language: 'eng', source: 'embedded' };
+    const globalLanguage = 'eng';
+    const receipt = issueExplicitLocalChoiceReceipt({
+        activeInstallationDigest: validInstallationDigest,
+        preferenceRevision: 1,
+        sessionPreference,
+        globalLanguage,
+        localChoiceEvent: {
+            installationDigest: validInstallationDigest,
+            preferenceRevision: 1,
+            surface: 'first-run',
+            choice: 'enabled',
+        },
+    });
+    const storageReadback = {
+        scope: 'installation-local',
+        installationDigest: validInstallationDigest,
+        preferenceRevision: 1,
+        binding: receipt.binding,
+    };
+
+    assert.equal(promoteStoredPreferenceReceipt({
+        activeInstallationDigest: validInstallationDigest,
+        preferenceRevision: 1,
+        sessionPreference,
+        globalLanguage,
+        storedReceipt: receipt,
+        storageReadback,
+    })?.preferenceRevision, 1);
+    assert.equal(promoteStoredPreferenceReceipt({
+        activeInstallationDigest: validInstallationDigest,
+        preferenceRevision: 2,
+        sessionPreference,
+        globalLanguage,
+        storedReceipt: receipt,
+        storageReadback,
+    }), null);
+});
+
 test('hostile proxy preference records fail closed instead of escaping the provenance boundary', () => {
     const digest = validInstallationDigest;
     const sessionPreference = { enabled: true, language: 'eng' };

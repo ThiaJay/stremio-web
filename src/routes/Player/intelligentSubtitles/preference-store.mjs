@@ -289,6 +289,7 @@ export function loadStoredPreference(input = {}) {
             safeGet(storage, PREFERENCE_RECEIPT_KEY) !== receiptRaw) return null;
     return promoteStoredPreferenceReceipt({
         activeInstallationDigest: installationDigest,
+        preferenceRevision,
         sessionPreference,
         globalLanguage,
         storedReceipt: parsed.receipt,
@@ -423,6 +424,7 @@ export function recordExplicitLocalChoice(input = {}) {
     const parsed = parseEnvelope(receiptReadback, installationDigest);
     const promoted = parsed && promoteStoredPreferenceReceipt({
         activeInstallationDigest: installationDigest,
+        preferenceRevision,
         sessionPreference: preference,
         globalLanguage,
         storedReceipt: parsed.receipt,

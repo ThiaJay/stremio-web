@@ -13,7 +13,7 @@ const gitBlob = async (name) => {
 
 test('source declarations retain current exact Foundation identities', async () => {
   assert.equal(await gitBlob('preference-provenance.d.mts'), '0ef51f4b10283e2363e13e10db5d851d947a4396');
-  assert.equal(await gitBlob('preference-receipt.d.mts'), 'd01af99e9ea5c60f999c26b9c4597c6592341763');
+  assert.equal(await gitBlob('preference-receipt.d.mts'), '62d2707f4ca3410761fc00af7bdf46e28c8ce7e9');
 });
 
 test('store declaration exposes only the closed local-choice API', async () => {
