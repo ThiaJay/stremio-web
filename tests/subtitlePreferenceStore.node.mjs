@@ -247,6 +247,25 @@ test('load promotion requires stable exact digest and receipt readback', async (
     storage: driftingStorage(PREFERENCE_REVISION_KEY, '2'),
     sessionPreference: enabled, globalLanguage: 'eng',
   }), null);
+
+  const lateSeed = { ...seed };
+  let receiptReads = 0;
+  const lateRevisionDrift = {
+    getItem(key) {
+      const value = Object.hasOwn(lateSeed, key) ? lateSeed[key] : null;
+      if (key === PREFERENCE_RECEIPT_KEY && ++receiptReads === 2) {
+        lateSeed[PREFERENCE_REVISION_KEY] = '2';
+      }
+      return value;
+    },
+    setItem() { throw new Error('read-only test storage'); },
+    removeItem() { throw new Error('read-only test storage'); },
+  };
+  assert.equal(loadStoredPreference({
+    storage: lateRevisionDrift,
+    sessionPreference: enabled, globalLanguage: 'eng',
+  }), null);
+  assert.equal(lateSeed[PREFERENCE_REVISION_KEY], '2');
 });
 
 test('settings choice reuses identity and increments the bounded revision', async () => {

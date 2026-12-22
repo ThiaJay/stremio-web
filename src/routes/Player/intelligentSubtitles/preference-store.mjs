@@ -287,7 +287,7 @@ export function loadStoredPreference(input = {}) {
     if (safeGet(storage, INSTALLATION_DIGEST_KEY) !== installationDigest ||
             safeGet(storage, PREFERENCE_REVISION_KEY) !== revisionRaw ||
             safeGet(storage, PREFERENCE_RECEIPT_KEY) !== receiptRaw) return null;
-    return promoteStoredPreferenceReceipt({
+    const promoted = promoteStoredPreferenceReceipt({
         activeInstallationDigest: installationDigest,
         preferenceRevision,
         sessionPreference,
@@ -300,6 +300,14 @@ export function loadStoredPreference(input = {}) {
             binding: parsed.receipt.binding,
         },
     });
+    // Receipt promotion performs bounded cloning and validation. Recheck the
+    // complete storage generation afterwards so a concurrent writer cannot
+    // turn the returned authority into a stale pre-promotion snapshot.
+    if (!promoted ||
+            safeGet(storage, INSTALLATION_DIGEST_KEY) !== installationDigest ||
+            safeGet(storage, PREFERENCE_REVISION_KEY) !== revisionRaw ||
+            safeGet(storage, PREFERENCE_RECEIPT_KEY) !== receiptRaw) return null;
+    return promoted;
 }
 
 export function recordExplicitLocalChoice(input = {}) {
