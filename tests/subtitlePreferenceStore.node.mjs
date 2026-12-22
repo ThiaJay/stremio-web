@@ -28,7 +28,7 @@ const enabled = Object.freeze({ enabled: true, language: 'eng', source: 'embedde
 test('Foundation runtime modules retain their exact reviewed Git blob identities', async () => {
   for (const [name, expected] of [
     ['preference-provenance.mjs', '822cf0aedfef70f702dcca800a2b5956c64adcb4'],
-    ['preference-receipt.mjs', '27a05cb11933e363bb53abf863b70500df5cd518'],
+    ['preference-receipt.mjs', '28dc6a514b470bd64f07b432920b72ce8ba09662'],
   ]) {
     const content = await readFile(new URL("../src/routes/Player/intelligentSubtitles/" + name, import.meta.url));
     const actual = createHash('sha1').update(`blob ${content.byteLength}\0`).update(content).digest('hex');
@@ -137,6 +137,18 @@ test('explicit first-run choice writes, reads back and promotes exact local evid
   assert.equal(promoted.preferenceRevision, 1);
   assert.equal(storage.snapshot()[PREFERENCE_REVISION_KEY], '1');
   assert.deepEqual(loadStoredPreference({ storage, sessionPreference: enabled, globalLanguage: 'eng' }), promoted);
+});
+
+test('malformed non-null global language cannot mint transferable authority', async () => {
+  const { recordExplicitLocalChoice } = await fresh();
+  for (const globalLanguage of [42, true, {}, '   ']) {
+    const storage = memoryStorage();
+    assert.equal(recordExplicitLocalChoice({
+      storage, randomBytes: entropy(), sessionPreference: enabled,
+      globalLanguage, surface: 'first-run',
+    }), null);
+    assert.deepEqual(storage.snapshot(), {});
+  }
 });
 
 test('installation digest encoding ignores post-import primitive replacement', async () => {

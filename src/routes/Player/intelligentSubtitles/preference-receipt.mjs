@@ -87,6 +87,11 @@ export function issueExplicitLocalChoiceReceipt(input = {}) {
   if (!validDigest(activeInstallationDigest) ||
       !revision(preferenceRevision)) return null;
   if (!preference || !choiceEvent) return null;
+  const binding = preferenceBinding({ sessionPreference: preference, globalLanguage });
+  // Issuance must reject the same malformed non-null language states as
+  // verification. Otherwise a malformed value can mint a null-bound receipt
+  // that later matches an intentionally absent language.
+  if (globalLanguage != null && binding.globalLanguage == null) return null;
   if (choiceEvent.installationDigest !== activeInstallationDigest ||
       choiceEvent.preferenceRevision !== preferenceRevision ||
       !validSurface(choiceEvent.surface) || choiceEvent.choice !== 'enabled' ||
@@ -98,7 +103,7 @@ export function issueExplicitLocalChoiceReceipt(input = {}) {
     preferenceRevision,
     surface: choiceEvent.surface,
     choice: 'enabled',
-    binding: preferenceBinding({ sessionPreference: preference, globalLanguage }),
+    binding,
   });
 }
 
