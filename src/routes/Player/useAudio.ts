@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import enhancedSubtitlePolicy = require('./enhancedSubtitlePolicy');
+import { PLAYER_PREFERENCE_EVENT, PLAYER_STORAGE_KEYS, readPlayerSubtitleAutomation } from './intelligentSubtitles/preference-player-gate.mjs';
 import { languages } from 'stremio/common';
 
 type Args = {
@@ -66,15 +67,22 @@ const useAudio = ({ player, video, settings, streamStateChanged, audioPreference
     const trackSelectionLocked = useRef(false);
     const [enhancedOptions, setEnhancedOptions] = useState(() =>
         enhancedSubtitlePolicy.read(enhancedSubtitlePolicy.currentStorage()));
+    const [enhancedStorageRevision, setEnhancedStorageRevision] = useState(0);
     useEffect(() => {
         if (typeof window === 'undefined') return undefined;
-        const refresh = (event: StorageEvent) => {
-            if (event.key === null || event.key === enhancedSubtitlePolicy.STORAGE_KEY) {
-                setEnhancedOptions(enhancedSubtitlePolicy.read(enhancedSubtitlePolicy.currentStorage()));
-            }
+        const refresh = () => {
+            setEnhancedOptions(enhancedSubtitlePolicy.read(enhancedSubtitlePolicy.currentStorage()));
+            setEnhancedStorageRevision((revision) => revision + 1);
         };
-        window.addEventListener('storage', refresh);
-        return () => window.removeEventListener('storage', refresh);
+        const refreshStorage = (event: StorageEvent) => {
+            if (event.key === null || PLAYER_STORAGE_KEYS.includes(event.key)) refresh();
+        };
+        window.addEventListener('storage', refreshStorage);
+        window.addEventListener(PLAYER_PREFERENCE_EVENT, refresh);
+        return () => {
+            window.removeEventListener('storage', refreshStorage);
+            window.removeEventListener(PLAYER_PREFERENCE_EVENT, refresh);
+        };
     }, []);
     const appliedTrack = useRef<string | null>(null);
 
@@ -107,7 +115,11 @@ const useAudio = ({ player, video, settings, streamStateChanged, audioPreference
 
         const nativePreference = player.audioPreference !== null && player.audioPreference !== undefined;
         const savedPreference = !!player.streamState?.audioTrack?.id;
-        const enhancedTrack = !nativePreference && !savedPreference ?
+        const enhancedAutomation = !nativePreference && !savedPreference && readPlayerSubtitleAutomation({
+            storage: enhancedSubtitlePolicy.currentStorage(),
+            options: enhancedOptions,
+        });
+        const enhancedTrack = enhancedAutomation && enhancedAutomation.audio ?
             enhancedSubtitlePolicy.preferredAudioTrack(
                 video.state.audioTracks, video.state.selectedAudioTrackId, enhancedOptions, false,
             ) : null;
@@ -134,6 +146,7 @@ const useAudio = ({ player, video, settings, streamStateChanged, audioPreference
         player.streamState,
         settings.audioLanguage,
         enhancedOptions,
+        enhancedStorageRevision,
         video.state.audioTracks,
         video.state.selectedAudioTrackId,
         video.state.stream,
@@ -143,3 +156,4 @@ const useAudio = ({ player, video, settings, streamStateChanged, audioPreference
 };
 
 export default useAudio;
+

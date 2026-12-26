@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import enhancedSubtitlePolicy = require('./enhancedSubtitlePolicy');
+import { PLAYER_PREFERENCE_EVENT, PLAYER_STORAGE_KEYS, readPlayerSubtitleAutomation } from './intelligentSubtitles/preference-player-gate.mjs';
 import { useTranslation } from 'react-i18next';
 import { CONSTANTS, getKeyboardShortcutKeys, languages, useFileDropListener, useInterval, useShortcut, useTimeout, useToast } from 'stremio/common';
 import {
@@ -194,16 +195,23 @@ const useSubtitles = ({
     const trackSelectionLocked = useRef(false);
     const [enhancedOptions, setEnhancedOptions] = useState(() =>
         enhancedSubtitlePolicy.read(enhancedSubtitlePolicy.currentStorage()));
+    const [enhancedStorageRevision, setEnhancedStorageRevision] = useState(0);
     const [pictureChoice, setPictureChoice] = useState<'unknown' | 'confirmed' | 'notPresent'>('unknown');
     useEffect(() => {
         if (typeof window === 'undefined') return undefined;
-        const refresh = (event: StorageEvent) => {
-            if (event.key === null || event.key === enhancedSubtitlePolicy.STORAGE_KEY) {
-                setEnhancedOptions(enhancedSubtitlePolicy.read(enhancedSubtitlePolicy.currentStorage()));
-            }
+        const refresh = () => {
+            setEnhancedOptions(enhancedSubtitlePolicy.read(enhancedSubtitlePolicy.currentStorage()));
+            setEnhancedStorageRevision((revision) => revision + 1);
         };
-        window.addEventListener('storage', refresh);
-        return () => window.removeEventListener('storage', refresh);
+        const refreshStorage = (event: StorageEvent) => {
+            if (event.key === null || PLAYER_STORAGE_KEYS.includes(event.key)) refresh();
+        };
+        window.addEventListener('storage', refreshStorage);
+        window.addEventListener(PLAYER_PREFERENCE_EVENT, refresh);
+        return () => {
+            window.removeEventListener('storage', refreshStorage);
+            window.removeEventListener(PLAYER_PREFERENCE_EVENT, refresh);
+        };
     }, []);
     const appliedTrack = useRef<{ id: string, source: SubtitleSource } | null>(null);
     const lastSelectedTrack = useRef<SelectedSubtitleTrack | null>(null);
@@ -444,22 +452,30 @@ const useSubtitles = ({
         }
     }, [player.subtitlePreference, setSubtitlesTrack, setExtraSubtitlesTrack]);
 
-    const enhancedDecision = useMemo(() => enhancedSubtitlePolicy.decide({
+    const enhancedAutomation = useMemo(() => readPlayerSubtitleAutomation({
+        storage: enhancedSubtitlePolicy.currentStorage(),
         options: enhancedOptions,
-        streamReady: video.state.stream !== null && video.state.loaded === true,
-        manualSubtitlePreference: player.subtitlePreference !== null && player.subtitlePreference !== undefined,
-        manualAudioPreference: player.audioPreference !== null && player.audioPreference !== undefined,
-        audioTracks: video.state.audioTracks,
-        selectedAudioTrackId: video.state.selectedAudioTrackId,
-        embeddedTracks: video.state.subtitlesTracks,
-        externalTracks: video.state.extraSubtitlesTracks,
-        pictureEvidence: {
-            sourceName: player.selected?.stream?.name,
-            verifiedByViewer: pictureChoice === 'confirmed',
-            userDismissedHint: pictureChoice === 'notPresent',
-        },
-    }), [
-        enhancedOptions, player.subtitlePreference, player.audioPreference,
+    }), [enhancedOptions, enhancedStorageRevision]);
+    const enhancedDecision = useMemo(() => enhancedAutomation.subtitle ?
+        enhancedSubtitlePolicy.decide({
+            options: enhancedOptions,
+            streamReady: video.state.stream !== null && video.state.loaded === true,
+            manualSubtitlePreference: player.subtitlePreference !== null && player.subtitlePreference !== undefined,
+            manualAudioPreference: player.audioPreference !== null && player.audioPreference !== undefined,
+            audioTracks: video.state.audioTracks,
+            selectedAudioTrackId: video.state.selectedAudioTrackId,
+            embeddedTracks: video.state.subtitlesTracks,
+            externalTracks: video.state.extraSubtitlesTracks,
+            pictureEvidence: {
+                sourceName: player.selected?.stream?.name,
+                verifiedByViewer: pictureChoice === 'confirmed',
+                userDismissedHint: pictureChoice === 'notPresent',
+            },
+        })
+        :
+        { action: 'inherit', reason: 'installation_preference_unverified', picture: 'unknown' }, [
+        enhancedAutomation.subtitle, enhancedOptions,
+        player.subtitlePreference, player.audioPreference,
         player.selected, video.state.stream, video.state.loaded,
         video.state.audioTracks, video.state.selectedAudioTrackId,
         video.state.subtitlesTracks, video.state.extraSubtitlesTracks, pictureChoice,
@@ -469,7 +485,12 @@ const useSubtitles = ({
         if (trackSelectionLocked.current) {
             return;
         }
-        if (enhancedDecision.action !== 'inherit') {
+        // The rendered decision also feeds the menu, but permission can be
+        // revoked before this effect runs. Recheck before touching the player.
+        if (enhancedDecision.action !== 'inherit' && readPlayerSubtitleAutomation({
+            storage: enhancedSubtitlePolicy.currentStorage(),
+            options: enhancedOptions,
+        }).subtitle) {
             if (enhancedDecision.action === 'select' && enhancedDecision.track) {
                 const track = enhancedDecision.track;
                 const matching = track.source === 'embedded' ?
@@ -568,6 +589,8 @@ const useSubtitles = ({
         };
     }, [
         enhancedDecision,
+        enhancedOptions,
+        enhancedStorageRevision,
         player.subtitlePreference,
         player.streamState,
         settings.subtitlesLanguage,
@@ -776,3 +799,4 @@ const useSubtitles = ({
 };
 
 export default useSubtitles;
+
