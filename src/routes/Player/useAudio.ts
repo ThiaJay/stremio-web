@@ -1,6 +1,6 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import enhancedSubtitlePolicy = require('./enhancedSubtitlePolicy');
 import { PLAYER_PREFERENCE_EVENT, PLAYER_STORAGE_KEYS, readPlayerSubtitleAutomation } from './intelligentSubtitles/preference-player-gate.mjs';
 import { languages } from 'stremio/common';
@@ -84,10 +84,6 @@ const useAudio = ({ player, video, settings, streamStateChanged, audioPreference
             window.removeEventListener(PLAYER_PREFERENCE_EVENT, refresh);
         };
     }, []);
-    const enhancedAutomation = useMemo(() => readPlayerSubtitleAutomation({
-        storage: enhancedSubtitlePolicy.currentStorage(),
-        options: enhancedOptions,
-    }), [enhancedOptions, enhancedStorageRevision]);
     const appliedTrack = useRef<string | null>(null);
 
     videoRef.current = video;
@@ -119,7 +115,11 @@ const useAudio = ({ player, video, settings, streamStateChanged, audioPreference
 
         const nativePreference = player.audioPreference !== null && player.audioPreference !== undefined;
         const savedPreference = !!player.streamState?.audioTrack?.id;
-        const enhancedTrack = enhancedAutomation.audio && !nativePreference && !savedPreference ?
+        const enhancedAutomation = !nativePreference && !savedPreference && readPlayerSubtitleAutomation({
+            storage: enhancedSubtitlePolicy.currentStorage(),
+            options: enhancedOptions,
+        });
+        const enhancedTrack = enhancedAutomation && enhancedAutomation.audio ?
             enhancedSubtitlePolicy.preferredAudioTrack(
                 video.state.audioTracks, video.state.selectedAudioTrackId, enhancedOptions, false,
             ) : null;
@@ -146,7 +146,7 @@ const useAudio = ({ player, video, settings, streamStateChanged, audioPreference
         player.streamState,
         settings.audioLanguage,
         enhancedOptions,
-        enhancedAutomation.audio,
+        enhancedStorageRevision,
         video.state.audioTracks,
         video.state.selectedAudioTrackId,
         video.state.stream,

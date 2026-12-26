@@ -485,7 +485,12 @@ const useSubtitles = ({
         if (trackSelectionLocked.current) {
             return;
         }
-        if (enhancedDecision.action !== 'inherit') {
+        // The rendered decision also feeds the menu, but permission can be
+        // revoked before this effect runs. Recheck before touching the player.
+        if (enhancedDecision.action !== 'inherit' && readPlayerSubtitleAutomation({
+            storage: enhancedSubtitlePolicy.currentStorage(),
+            options: enhancedOptions,
+        }).subtitle) {
             if (enhancedDecision.action === 'select' && enhancedDecision.track) {
                 const track = enhancedDecision.track;
                 const matching = track.source === 'embedded' ?
@@ -584,6 +589,8 @@ const useSubtitles = ({
         };
     }, [
         enhancedDecision,
+        enhancedOptions,
+        enhancedStorageRevision,
         player.subtitlePreference,
         player.streamState,
         settings.subtitlesLanguage,

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
+import { compileFunction } from 'node:vm';
 
 import policy from '../src/routes/Player/enhancedSubtitlePolicy.js';
 import {
@@ -469,6 +471,109 @@ const record = (storage, options = smart) => {
         surface: 'subtitle-settings',
     });
 };
+
+// Execute the exact hook body with queued effects and inert player surfaces.
+// This tests the render-to-effect ordering, not a real browser or React root.
+async function renderPlayerHook(name, storage, args) {
+    const source = await readFile(new URL(`../src/routes/Player/${name}.ts`, import.meta.url), 'utf8');
+    const effects = [];
+    const noop = () => {};
+    const timer = { cancel: noop, start: noop };
+    const imports = {
+        react: {
+            useCallback: (fn) => fn,
+            useEffect: (fn) => effects.push(fn),
+            useMemo: (fn) => fn(),
+            useRef: (current) => ({ current }),
+            useState: (initial) => [typeof initial === 'function' ? initial() : initial, noop],
+        },
+        './enhancedSubtitlePolicy': { ...policy, currentStorage: () => storage },
+        './intelligentSubtitles/preference-player-gate.mjs': {
+            PLAYER_PREFERENCE_EVENT, PLAYER_STORAGE_KEYS, readPlayerSubtitleAutomation,
+        },
+        'react-i18next': { useTranslation: () => ({ t: (value) => value }) },
+        'stremio/common': {
+            CONSTANTS: {},
+            languages: { find: (language) => ({ code: language }) },
+            useFileDropListener: noop,
+            useInterval: () => timer,
+            useShortcut: noop,
+            useTimeout: () => timer,
+            useToast: () => ({ show: noop }),
+        },
+        './subtitleDelay': {},
+    };
+    const body = stripTypeScriptTypes(source, { mode: 'transform' })
+        .replace(/import\s*\{([^{}]+)\}\s*from\s*'([^']+)';/g, "const {$1} = require('$2');")
+        .replace(/export default (\w+);/, 'return $1;');
+    const hook = compileFunction(body, ['require', 'window', 'document'])(
+        (id) => {
+            assert.ok(Object.hasOwn(imports, id), id);
+            return imports[id];
+        },
+        new EventTarget(),
+        new EventTarget(),
+    );
+    hook(args);
+    return () => { for (const effect of effects) effect(); };
+}
+
+for (const revoked of [false, true]) {
+    const condition = revoked ? 'after receipt revocation before effects' : 'with a current receipt';
+    test(`enhanced audio selection acts only with fresh authority (${condition})`, async () => {
+        const storage = new MemoryStorage();
+        record(storage);
+        assert.equal(readPlayerSubtitleAutomation({ storage, options: smart }).audio, true);
+        const actions = [];
+        const flush = await renderPlayerHook('useAudio', storage, {
+            player: {},
+            settings: { audioLanguage: null },
+            video: {
+                state: {
+                    stream: {},
+                    audioTracks: [{ id: 'en-dub', lang: 'en' }, { id: 'es-original', lang: 'es' }],
+                    selectedAudioTrackId: 'es-original',
+                },
+                setAudioTrack: (id) => actions.push(id),
+            },
+        });
+        if (revoked) storage.removeItem(PREFERENCE_RECEIPT_KEY);
+        flush();
+        assert.deepEqual(actions, revoked ? [] : ['en-dub']);
+    });
+
+    test(`enhanced subtitle suppression acts only with fresh authority (${condition})`, async () => {
+        const storage = new MemoryStorage();
+        record(storage);
+        assert.equal(readPlayerSubtitleAutomation({ storage, options: smart }).subtitle, true);
+        const actions = [];
+        const noop = () => {};
+        const flush = await renderPlayerHook('useSubtitles', storage, {
+            player: {},
+            settings: { subtitlesLanguage: 'en' },
+            closeSubtitlesMenu: noop,
+            video: {
+                state: {
+                    loaded: true,
+                    stream: {},
+                    audioTracks: [{ id: 'en-dub', lang: 'en' }],
+                    selectedAudioTrackId: 'en-dub',
+                    subtitlesTracks: [{ id: 'en-sub', lang: 'en' }],
+                    extraSubtitlesTracks: [],
+                    selectedSubtitlesTrackId: 'en-sub',
+                    selectedExtraSubtitlesTrackId: null,
+                },
+                events: { on: noop, off: noop },
+                addExtraSubtitlesTracks: noop,
+                setSubtitlesTrack: (id) => actions.push(['embedded', id]),
+                setExtraSubtitlesTrack: (id) => actions.push(['external', id]),
+            },
+        });
+        if (revoked) storage.removeItem(PREFERENCE_RECEIPT_KEY);
+        flush();
+        assert.deepEqual(actions, revoked ? [['embedded', 'en-sub']] : [['embedded', null], ['external', null]]);
+    });
+}
 
 test('default Smart policy cannot become player consent without a local receipt', () => {
     const gate = readPlayerSubtitleAutomation({ storage: new MemoryStorage(), options: smart });
